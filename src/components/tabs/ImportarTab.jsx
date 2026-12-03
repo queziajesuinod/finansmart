@@ -5,7 +5,7 @@ import { primeiraParcelaCartao } from "../../lib/finance";
 import { Card, Field, Inp, Sel, Btn, STitle, IcoTxt, MoneyInput } from "../ui";
 import { parseFatura, aplicarRegras, merchantKey, autoCategoria } from "../../lib/parseFatura";
 import { textoDaPagina } from "../../lib/pdfTexto";
-import { separarJaImportadas } from "../../lib/dedupCompras";
+import { separarJaImportadas, encontrarDuplicadas } from "../../lib/dedupCompras";
 import { authConfig, aiImportFatura, getPlans, saveImportLog } from "../../lib/api";
 import { Trash2, FilePlus, ScrollText, Search, Lightbulb, FileText, Calendar, Users, User, CreditCard, ArrowLeftRight, RefreshCw, CircleCheck, TriangleAlert, Sparkles } from "../../lib/icons.jsx";
 import { membrosOrdenados, principalId, principalDe } from "../Membros.jsx";
@@ -399,7 +399,9 @@ export default function ImportarTab({ setDespesasMk, year, monthIdx, cartoes, se
 
     // Dedup contra o que já foi importado antes (reimport da mesma fatura).
     // Assinatura = data + valor + comerciante + nº da parcela (ver lib/dedupCompras).
-    const { novas: compras, duplicadas } = separarJaImportadas(todas, cartoes);
+    // Itens que o usuário confirmou na revisão que NÃO são duplicados (mesmos índices de `todas`).
+    const manter = new Set(items.flatMap((it, i) => (it.manterDuplicada ? [i] : [])));
+    const { novas: compras, duplicadas } = separarJaImportadas(todas, cartoes, "compras", manter);
 
     if (compras.length === 0) {
       diz(`Esta fatura já foi importada — todas as ${todas.length} compras já existem (mesma data e valor). Nada foi duplicado.`, "info");
@@ -561,6 +563,23 @@ export default function ImportarTab({ setDespesasMk, year, monthIdx, cartoes, se
   const totalItens = (totalFatura && totalFatura >= somaItens - 0.01) ? totalFatura : somaItens;
   const usaTotalOficial = totalItens !== somaItens && Math.abs(totalItens - somaItens) > 0.01;
 
+  // ── Possíveis duplicadas: compras que já existem numa fatura salva ──
+  // Vêm marcadas para descartar; o usuário confirma "é outra compra" por item.
+  const dupDe = encontrarDuplicadas(items, cartoes);
+  const idxDuplicadas = dupDe.flatMap((f, i) => (f ? [i] : []));
+  const idxDescartar = idxDuplicadas.filter((i) => !items[i].manterDuplicada);
+  const somaDescartar = idxDescartar.reduce((s, i) => s + (Number.parseFloat(items[i].valor) || 0), 0);
+  // Mesma regra do salvar: com descarte, grava a soma do que sobrou (não o total impresso).
+  const totalASalvar = idxDescartar.length > 0 ? somaItens - somaDescartar : totalItens;
+  const nomeFatura = (f) => {
+    const [y, m] = String(f.mesRef || "").split("-").map(Number);
+    const mes = MONTH_NAMES[m];
+    return `${f.nome || f.banco || "cartão"}${mes ? ` de ${mes.slice(0, 3).toLowerCase()}/${y}` : ""}`;
+  };
+  const setManter = (idxs, valor) => setItems((p) => p.map((x, i) => (idxs.includes(i) ? { ...x, manterDuplicada: valor } : x)));
+  const plural = (n, um, varios) => (n === 1 ? um : varios);
+  const btnMini = { padding: "6px 10px", borderRadius: 8, fontSize: 11, fontWeight: 700, cursor: "pointer", border: `1px solid ${C.border}`, background: "var(--fill-2)", color: C.subtle };
+
   return (
     <div>
       <Card style={{ marginBottom: 14 }}>
@@ -706,8 +725,31 @@ export default function ImportarTab({ setDespesasMk, year, monthIdx, cartoes, se
           )}
 
           <STitle>Revise as compras ({items.length})</STitle>
-          {items.map((it, idx) => (
-            <div key={idx} style={{ background: "var(--fill-2)", borderRadius: 11, padding: "11px 13px", marginBottom: 8, border: `1px solid ${C.border}` }}>
+          {idxDuplicadas.length > 0 && (
+            <div role="status" style={{ background: "color-mix(in srgb, var(--warning) 10%, transparent)", border: "1px solid color-mix(in srgb, var(--warning) 35%, transparent)", borderRadius: 10, padding: "11px 13px", marginBottom: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: C.amber, display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                <TriangleAlert size={13} />
+                {idxDuplicadas.length === items.length
+                  ? "Esta fatura parece já ter sido importada"
+                  : `${idxDuplicadas.length} ${plural(idxDuplicadas.length, "compra parece", "compras parecem")} já importada${plural(idxDuplicadas.length, "", "s")}`}
+              </div>
+              <div style={{ fontSize: 11, color: C.muted, lineHeight: 1.5, marginBottom: 8 }}>
+                Mesma data, valor, comerciante e parcela de uma fatura já salva.{" "}
+                {idxDescartar.length > 0
+                  ? <><strong style={{ color: C.subtle }}>{idxDescartar.length} {plural(idxDescartar.length, "será descartada", "serão descartadas")} ({fmt(somaDescartar)})</strong>. Se for outra compra (ex.: duas iguais no mesmo dia), toque em “É outra compra” no item.</>
+                  : <strong style={{ color: C.subtle }}>Você marcou todas para manter.</strong>}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="button" style={btnMini} onClick={() => setManter(idxDuplicadas, false)}>Descartar todas</button>
+                <button type="button" style={btnMini} onClick={() => setManter(idxDuplicadas, true)}>Manter todas</button>
+              </div>
+            </div>
+          )}
+          {items.map((it, idx) => {
+            const dup = dupDe[idx];
+            const descartando = Boolean(dup) && !it.manterDuplicada;
+            return (
+            <div key={idx} style={{ background: "var(--fill-2)", borderRadius: 11, padding: "11px 13px", marginBottom: 8, border: `1px solid ${dup ? "color-mix(in srgb, var(--warning) 45%, transparent)" : C.border}`, opacity: descartando ? 0.6 : 1 }}>
               <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
                 <Field label="Descrição" style={{ flex: 1, minWidth: 150 }}><Inp value={it.descricao} onChange={(e) => setItems((p) => p.map((x, i) => (i === idx ? { ...x, descricao: e.target.value } : x)))} /></Field>
                 <Field label="Valor R$" style={{ width: 100 }}><MoneyInput value={it.valor} onChange={(e) => setItems((p) => p.map((x, i) => (i === idx ? { ...x, valor: e.target.value } : x)))} /></Field>
@@ -724,15 +766,32 @@ export default function ImportarTab({ setDespesasMk, year, monthIdx, cartoes, se
                 {it.parcelas > 1 && <span style={{ fontSize: 10, color: C.cyan, display: "inline-flex", alignItems: "center", gap: 4 }}><CreditCard size={11} /> Parcelado: {it.parcelaAtual} de {it.parcelas}</span>}
                 {it.valor < 0 && <span style={{ fontSize: 10, color: C.emerald, display: "inline-flex", alignItems: "center", gap: 4 }}><ArrowLeftRight size={11} /> Estorno/ajuste</span>}
               </div>
+              {dup && (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 11, color: C.amber, display: "inline-flex", alignItems: "center", gap: 5, lineHeight: 1.4 }}>
+                    <TriangleAlert size={12} /> {descartando ? "Possível duplicada — será descartada." : "Mantida como compra nova."} Já está na fatura {nomeFatura(dup)}.
+                  </span>
+                  <button type="button" style={btnMini} onClick={() => setManter([idx], !it.manterDuplicada)}>
+                    {it.manterDuplicada ? "Descartar" : "É outra compra"}
+                  </button>
+                </div>
+              )}
             </div>
-          ))}
+            );
+          })}
           <button onClick={() => setItems((p) => [...p, { descricao: "", valor: "", data: todayStr(), categoria: "outros", parcelas: 1, parcelaAtual: 1, portador: "Titular", final: "" }])} style={{ width: "100%", padding: "10px", background: "rgba(99,102,241,0.08)", border: `1px dashed ${C.indigo}`, borderRadius: 9, color: C.indigo, fontSize: 12, fontWeight: 600, cursor: "pointer", marginBottom: 10 }}>+ Adicionar compra manualmente</button>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", background: "rgba(245,158,11,0.06)", borderRadius: 9, marginBottom: 12 }}>
             <span style={{ fontSize: 12, color: C.subtle }}>Soma das compras ({items.length}):</span>
             <span style={{ fontSize: 15, fontWeight: 800, color: C.amber }}>{fmt(totalItens)}</span>
           </div>
+          {idxDescartar.length > 0 && (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", background: "color-mix(in srgb, var(--warning) 10%, transparent)", borderRadius: 9, marginBottom: 12 }}>
+              <span style={{ fontSize: 12, color: C.subtle }}>Será salvo, sem {idxDescartar.length} {plural(idxDescartar.length, "duplicada", "duplicadas")}:</span>
+              <span style={{ fontSize: 15, fontWeight: 800, color: C.text }}>{fmt(totalASalvar)}</span>
+            </div>
+          )}
           <div style={{ display: "flex", gap: 10 }}>
-            <Btn onClick={handleSalvar} style={{ flex: 1 }}>Salvar cartão com {items.length} compras</Btn>
+            <Btn onClick={handleSalvar} style={{ flex: 1 }}>Salvar cartão com {items.length - idxDescartar.length} compras</Btn>
             <Btn variant="ghost" onClick={() => { setItems([]); diz(""); }}>Cancelar</Btn>
           </div>
         </Card>
