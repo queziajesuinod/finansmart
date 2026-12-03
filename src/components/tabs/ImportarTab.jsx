@@ -5,6 +5,7 @@ import { primeiraParcelaCartao } from "../../lib/finance";
 import { Card, Field, Inp, Sel, Btn, STitle, IcoTxt, MoneyInput } from "../ui";
 import { parseFatura, aplicarRegras, merchantKey, autoCategoria } from "../../lib/parseFatura";
 import { textoDaPagina } from "../../lib/pdfTexto";
+import { separarJaImportadas } from "../../lib/dedupCompras";
 import { authConfig, aiImportFatura, getPlans, saveImportLog } from "../../lib/api";
 import { Trash2, FilePlus, ScrollText, Search, Lightbulb, FileText, Calendar, Users, User, CreditCard, ArrowLeftRight, RefreshCw, CircleCheck, TriangleAlert, Sparkles } from "../../lib/icons.jsx";
 import { membrosOrdenados, principalId, principalDe } from "../Membros.jsx";
@@ -397,17 +398,8 @@ export default function ImportarTab({ setDespesasMk, year, monthIdx, cartoes, se
     const todas = items.map((i) => ({ descricao: i.descricao, valor: parseFloat(i.valor) || 0, data: i.data, categoria: i.categoria, parcelas: i.parcelas, parcelaAtual: i.parcelaAtual, portador: i.portador || "Titular", final: i.final || "", membroId: membroDoPortador(i.portador || "Titular"), id: genId() }));
 
     // Dedup contra o que já foi importado antes (reimport da mesma fatura).
-    // Assinatura = DATA + VALOR + COMERCIANTE. Sem o comerciante, duas compras
-    // distintas de mesma data e valor (ex.: dois cafés de R$ 10 no mesmo dia, ou
-    // compras de membros diferentes) eram tomadas como a mesma e UMA era
-    // descartada — "derrubando" o valor da fatura. Com o comerciante, a
-    // reimportação da MESMA fatura continua sendo deduplicada corretamente.
-    const normDesc = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 40);
-    const sig = (c) => `${c.data}|${Math.round((c.valor || 0) * 100)}|${normDesc(c.descricao)}`;
-    const jaImportadas = new Set();
-    (cartoes || []).forEach((ct) => (ct.compras || []).forEach((x) => jaImportadas.add(sig(x))));
-    const compras = todas.filter((c) => !jaImportadas.has(sig(c)));
-    const duplicadas = todas.length - compras.length;
+    // Assinatura = data + valor + comerciante + nº da parcela (ver lib/dedupCompras).
+    const { novas: compras, duplicadas } = separarJaImportadas(todas, cartoes);
 
     if (compras.length === 0) {
       diz(`Esta fatura já foi importada — todas as ${todas.length} compras já existem (mesma data e valor). Nada foi duplicado.`, "info");
@@ -417,9 +409,7 @@ export default function ImportarTab({ setDespesasMk, year, monthIdx, cartoes, se
     // Pagamentos (quitações): registrados à parte, sem afetar o total de gastos.
     // Dedup por DATA + VALOR contra pagamentos já importados (reimport da fatura).
     const pagsRaw = (pagamentos || []).map((p) => ({ id: genId(), data: p.data, valor: parseFloat(p.valor) || 0, descricao: p.descricao || "Pagamento" }));
-    const jaPagas = new Set();
-    (cartoes || []).forEach((ct) => (ct.pagamentos || []).forEach((x) => jaPagas.add(sig(x))));
-    const pags = pagsRaw.filter((p) => !jaPagas.has(sig(p)));
+    const { novas: pags } = separarJaImportadas(pagsRaw, cartoes, "pagamentos");
 
     const somaCompras = compras.reduce((s, c) => s + c.valor, 0);
     // Total da fatura = a SOMA das compras que você revisou (o que aparece em
