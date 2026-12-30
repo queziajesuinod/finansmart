@@ -3,7 +3,8 @@
 // (todas as faturas importadas) + despesas lançadas. Um gasto é considerado
 // assinatura quando: está na categoria "assinaturas", OU bate com um serviço
 // conhecido (Netflix, Spotify...), OU se repete em ≥2 meses com valor parecido.
-import { merchantKey } from "./parseFatura";
+import { monthDiff, today } from "./constants.js";
+import { merchantKey } from "./parseFatura.js";
 
 // Serviços conhecidos de assinatura (nome no extrato → é recorrente).
 const KEYWORDS = [
@@ -39,6 +40,19 @@ function mesmoValor(vals) {
   return Math.max(...vals) - Math.min(...vals) <= 0.01;
 }
 
+// Sem cobrança há mais meses do que isto (comparando com a última do mesmo cartão)
+// = serviço que já foi cancelado.
+const MESES_SEM_COBRANCA = 3;
+const DIAS_PARA_PERGUNTAR_DE_NOVO = 90;
+
+// Resposta da pessoa ao "ainda usa?": "perguntar", "usa", "cancelar" (disse que não
+// usa) ou "cobrada" (disse que não usa, mas veio cobrança depois disso).
+export function situacaoAssinatura(item, resposta, hoje = new Date()) {
+  if (!resposta?.uso) return "perguntar";
+  if (resposta.uso === "nao") return String(item.ultima || "") > String(resposta.em).slice(0, 10) ? "cobrada" : "cancelar";
+  return (hoje - new Date(resposta.em)) / 86400000 > DIAS_PARA_PERGUNTAR_DE_NOVO ? "perguntar" : "usa";
+}
+
 // minMeses: um serviço fora da lista vira "recorrente" quando repete o MESMO
 // valor em MAIS DE `minMeses` meses (e não é parcela). Padrão: 3.
 export function detectarAssinaturas({ cartoes = [], despesas = [], minMeses = 3 }) {
@@ -54,6 +68,11 @@ export function detectarAssinaturas({ cartoes = [], despesas = [], minMeses = 3 
 
   const grupos = new Map();
   for (const ch of charges) { if (!ch.key) continue; if (!grupos.has(ch.key)) grupos.set(ch.key, []); grupos.get(ch.key).push(ch); }
+
+  const ultimaDaOrigem = new Map();
+  for (const ch of charges) {
+    if (new Date(`${ch.data}T00:00:00`) <= today && String(ch.data) > (ultimaDaOrigem.get(ch.origem) || "")) ultimaDaOrigem.set(ch.origem, String(ch.data));
+  }
 
   const itens = [];
   for (const [key, list] of grupos) {
@@ -71,6 +90,8 @@ export function detectarAssinaturas({ cartoes = [], despesas = [], minMeses = 3 
     const recorrentePorPadrao = meses.length > minMeses && mesmoValor(reps.map((r) => r.valor)) && naoEhParcela;
     const ehAssinatura = recente.categoria === "assinaturas" || ehServicoConhecido(recente.descricao) || recorrentePorPadrao;
     if (!ehAssinatura) continue;
+    const referencia = ultimaDaOrigem.get(recente.origem);
+    if (referencia && monthDiff(recente.data, referencia) > MESES_SEM_COBRANCA) continue;
 
     let aumento = null;
     if (anterior && recente.valor - anterior.valor > 0.5 && recente.valor > anterior.valor * 1.02) {
@@ -84,6 +105,7 @@ export function detectarAssinaturas({ cartoes = [], despesas = [], minMeses = 3 
       categoria: recente.categoria || "assinaturas",
       meses: meses.length,
       origem: recente.origem,
+      ultima: String(recente.data || ""),
       aumento,
     });
   }

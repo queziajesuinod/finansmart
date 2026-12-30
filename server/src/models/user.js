@@ -23,6 +23,10 @@ module.exports = (sequelize, DataTypes) => {
       ultimoAcessoEm: { type: DataTypes.DATE, allowNull: true },
       // Última retrospectiva mensal aberta ("YYYY-MM").
       retroVista: { type: DataTypes.STRING(7), allowNull: true },
+      // "Ainda usa?" por assinatura: { chave: { uso: "sim" | "nao", em } }.
+      assinaturasUso: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+      // Última versão cujas novidades a pessoa viu ("1.2.0").
+      novidadesVistas: { type: DataTypes.STRING(20), allowNull: true },
     },
     { tableName: "users" }
   );
@@ -44,7 +48,7 @@ module.exports = (sequelize, DataTypes) => {
   // isOwner/householdRole/membroId: papel do próprio usuário no household (lidos
   // direto da linha dele — o front não precisa resolver o dono).
   User.prototype.toSafeJSON = function toSafeJSON() {
-    const { id, nome, email, role, cpf, telefone, ativo, googleId, senhaHash, householdOwnerId, householdRole, membroId, retroVista, createdAt } = this;
+    const { id, nome, email, role, cpf, telefone, ativo, googleId, senhaHash, householdOwnerId, householdRole, membroId, retroVista, assinaturasUso, novidadesVistas, createdAt } = this;
     return {
       id, nome, email, role, cpf, telefone, ativo,
       temGoogle: Boolean(googleId), temSenha: Boolean(senhaHash),
@@ -52,6 +56,8 @@ module.exports = (sequelize, DataTypes) => {
       householdRole: householdOwnerId ? (householdRole || "member") : "owner",
       membroId: membroId || null,
       retroVista: retroVista || null,
+      assinaturasUso: assinaturasUso || {},
+      novidadesVistas: novidadesVistas || null,
       createdAt,
     };
   };

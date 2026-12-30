@@ -123,6 +123,9 @@ export async function refresh() {
 }
 // Retrospectiva mensal aberta: some em todos os aparelhos da pessoa.
 export function retrospectivaVista(mes) { return request("POST", "/auth/retrospectiva/vista", { mes }); }
+export function novidadesVistas(versao) { return request("POST", "/auth/novidades/vistas", { versao }); }
+// "Ainda usa?" de uma assinatura: "sim", "nao" ou null (apaga). → { assinaturasUso }
+export function responderAssinatura(chave, uso) { return request("POST", "/auth/assinaturas/uso", { chave, uso }); }
 export function updateProfile(payload) { return request("PUT", "/auth/profile", payload); } // { user }
 export function changePassword(payload) { return request("POST", "/auth/change-password", payload); }
 export async function logout() {

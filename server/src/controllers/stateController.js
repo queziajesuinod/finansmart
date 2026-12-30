@@ -112,7 +112,7 @@ async function getState(req, res, next) {
         pagamentos: Array.isArray(c.pagamentos) ? c.pagamentos : [],
         compras: (c.compras || []).map((x) => ({ id: x.id, descricao: x.descricao, valor: num(x.valor), data: x.data, categoria: x.categoria, parcelas: x.parcelas, parcelaAtual: x.parcelaAtual, portador: x.portador, final: x.final, membroId: x.membroId || null })),
       })),
-      goals: goals.map((g) => ({ id: g.id, nome: g.nome, alvo: num(g.alvo), atual: num(g.atual), prazo: g.prazo })),
+      goals: goals.map((g) => ({ id: g.id, nome: g.nome, alvo: num(g.alvo), atual: num(g.atual), prazo: g.prazo, reforcos: g.reforcos || [], inicioMes: g.inicioMes || null })),
       budgets: budgets.map((b) => ({ id: b.id, categoria: b.categoria, limite: num(b.limite), mesRef: b.mesRef || null })),
       categoryRules: Object.fromEntries(rules.map((r) => [r.chave, r.categoria])),
       // Regras GLOBAIS (promovidas pelo admin) — o importador aplica junto (as
@@ -255,7 +255,15 @@ async function putMembros(req, res, next) {
   }
 }
 
-const putGoals = replaceAll(Goal, (g) => ({ nome: g.nome, alvo: num(g.alvo), atual: num(g.atual), prazo: dateOrNull(g.prazo) }));
+// Reforços da meta: descarta o que vier sem valor positivo ou sem mês válido.
+const MAX_REFORCOS = 60;
+const MES_REF = /^\d{4}-(0[1-9]|1[0-2])$/;
+const inicioMesValido = (i) => (i && MES_REF.test(i.mes) ? { mes: i.mes, atual: num(i.atual) } : null);
+const reforcosValidos = (lista) => (Array.isArray(lista) ? lista : [])
+  .filter((r) => r && num(r.valor) > 0 && MES_REF.test(r.desde))
+  .slice(0, MAX_REFORCOS)
+  .map((r) => ({ valor: num(r.valor), desde: r.desde, origem: String(r.origem || "").slice(0, 120) }));
+const putGoals = replaceAll(Goal, (g) => ({ nome: g.nome, alvo: num(g.alvo), atual: num(g.atual), prazo: dateOrNull(g.prazo), reforcos: reforcosValidos(g.reforcos), inicioMes: inicioMesValido(g.inicioMes) }));
 
 // Orçamentos por categoria. mesRef "YYYY-MM" (override pontual) ou null (todo mês).
 const putBudgets = replaceAll(Budget, (b) => ({

@@ -4,6 +4,9 @@ import { C, MONTH_NAMES, CATEGORIES, fmt, fmtPct, tint } from "../../lib/constan
 import { Card, Label, Badge, Bar, Empty, STitle, Divider, MoneyInput, Valores, fonteValor } from "../ui";
 import { CatIcon, Wallet, ReceiptText, CreditCard, Landmark, ShoppingBag, CircleCheck, TriangleAlert, Siren, TrendingUp, PiggyBank } from "../../lib/icons.jsx";
 import AssinaturasPanel from "../AssinaturasPanel.jsx";
+import GastoDiario from "../GastoDiario.jsx";
+import PossoComprar from "../PossoComprar.jsx";
+import FolgasParcelas from "../FolgasParcelas.jsx";
 
 const STATUS_ICON = { superavit: CircleCheck, equilibrado: TriangleAlert, deficit: Siren };
 // Chip de status fica SEMPRE sobre o cartão azul escuro → cores claras fixas.
@@ -33,7 +36,7 @@ function chartPaths(vals, W = 320, H = 118) {
   return { area, line, last: pts[n - 1] };
 }
 
-export default function DashboardTab({ income, setIncome, rendaStr, rendaHerdada, salarioVig, totalRenda, rendaNum, extraNum, rendaManualNum = 0, rendaHoleritesNum = 0, extraManualNum = 0, rendaExtrasMembrosNum = 0, membros = [], holerites = [], setHolerites, rendasExtras = [], setRendasExtras, totalDespesas, despesasLancadas, parcelasMensais, parcelasCartaoMes, faturasCartaoMes, aportesInvestMes = 0, saldoAtual, projecao, pctMes, pctGasto, gastoDiario, statusInfo, porCategoria, orcamentos = [], budgets = [], setBudgets, fluxoPrevisto = [], totalEmprestimos, parcelVencendoMes, despesas, monthIdx, year, assinaturas, assinMinMeses, onAssinMinMeses, historicoMeses = [], setTab }) {
+export default function DashboardTab({ income, setIncome, rendaStr, rendaHerdada, salarioVig, totalRenda, rendaNum, extraNum, rendaManualNum = 0, rendaHoleritesNum = 0, extraManualNum = 0, rendaExtrasMembrosNum = 0, membros = [], holerites = [], setHolerites, rendasExtras = [], setRendasExtras, totalDespesas, despesasLancadas, parcelasMensais, parcelasCartaoMes, faturasCartaoMes, aportesInvestMes = 0, saldoAtual, projecao, pctMes, pctGasto, gastoDiario, statusInfo, porCategoria, orcamentos = [], budgets = [], setBudgets, fluxoPrevisto = [], totalEmprestimos, gastoDoDia, preverCompra, temRenda, reservaEm, folgas = [], goals = [], setGoals, assinaturasUso, onResponderAssinatura, onCadastrarRenda, despesas, monthIdx, year, assinaturas, assinMinMeses, onAssinMinMeses, historicoMeses = [], setTab }) {
   const chip = statusInfo ? (CHIP[statusInfo.statusIcon] || CHIP.equilibrado) : null;
 
   // Série de saldo (renda − despesas) dos últimos meses, para a evolução.
@@ -67,6 +70,8 @@ export default function DashboardTab({ income, setIncome, rendaStr, rendaHerdada
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {gastoDoDia && <GastoDiario g={gastoDoDia} onCadastrarRenda={onCadastrarRenda} />}
+
       {/* HERO — cartão-extrato com onda */}
       <section className="vg-card" aria-label="Previsão do mês">
         <svg className="vg-wave" viewBox="0 0 360 210" preserveAspectRatio="none" aria-hidden="true">
@@ -167,6 +172,10 @@ export default function DashboardTab({ income, setIncome, rendaStr, rendaHerdada
       )}
       </div>
 
+      <PossoComprar prever={preverCompra} temRenda={temRenda} reservaEm={reservaEm} />
+
+      <FolgasParcelas folgas={folgas} goals={goals} setGoals={setGoals} onCriarMeta={() => setTab("metas")} />
+
       {/* PREVISÃO DE FLUXO — próximos meses */}
       {fluxoPrevisto.length > 0 && totalRenda > 0 && (
         <Card>
@@ -175,7 +184,7 @@ export default function DashboardTab({ income, setIncome, rendaStr, rendaHerdada
             <TrendingUp size={15} color={C.muted} />
           </div>
           <p style={{ fontSize: 11, color: C.muted, margin: "2px 0 12px", lineHeight: 1.5 }}>
-            Renda recorrente − compromissos já conhecidos (faturas, parcelas, empréstimos) e a média dos seus gastos variáveis.
+            Renda recorrente − compromissos já conhecidos (faturas, parcelas, empréstimos) e a média dos seus gastos. Sem fatura importada, estimamos o cartão pelas últimas.
           </p>
           {fpNeg > 0 && (
             <div style={{ display: "flex", gap: 8, alignItems: "center", background: tint(C.red, 9), border: `1px solid ${tint(C.red, 22)}`, color: C.red, borderRadius: "var(--r-sm)", padding: "9px 12px", fontSize: 12, fontWeight: 700, marginBottom: 12 }}>
@@ -218,13 +227,6 @@ export default function DashboardTab({ income, setIncome, rendaStr, rendaHerdada
         </Card>
       )}
 
-      {parcelVencendoMes.length > 0 && (
-        <div style={{ background: tint(C.cyan, 7), border: `1px solid ${tint(C.cyan, 20)}`, borderRadius: "var(--r-md)", padding: "12px 16px" }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.cyan, marginBottom: 6 }}>Parcelamentos encerrando este mês</div>
-          {parcelVencendoMes.map((p) => <div key={p.id} style={{ fontSize: 12, color: C.subtle, marginBottom: 3 }}>• {p.descricao} — parcela de {fmt(p.valorParcela)} ({p.totalParcelas}x)</div>)}
-        </div>
-      )}
-
       {/* Gastos por categoria — com orçamento integrado (ver × definir limites) */}
       {(catView.length > 0 || setBudgets) && (
         <Card>
@@ -239,7 +241,7 @@ export default function DashboardTab({ income, setIncome, rendaStr, rendaHerdada
               {orcamentos.map((o) => (
                 <div key={o.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10 }}>
                   <span style={{ fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}><CatIcon id={o.id} size={16} color={o.color} /> {o.label}</span>
-                  <div style={{ width: 120 }}><MoneyInput value={o.limite || ""} onChange={(v) => setLimite(o.id, v)} placeholder="Sem limite" style={{ padding: "7px 10px", fontSize: 12.5, textAlign: "right" }} /></div>
+                  <div style={{ width: 120 }}><MoneyInput value={o.limite || ""} onChange={(e) => setLimite(o.id, e.target.value)} placeholder="Sem limite" style={{ padding: "7px 10px", fontSize: 12.5, textAlign: "right" }} /></div>
                 </div>
               ))}
             </>
@@ -272,7 +274,7 @@ export default function DashboardTab({ income, setIncome, rendaStr, rendaHerdada
       )}
 
       {/* Assinaturas & recorrentes (detectadas automaticamente) */}
-      <AssinaturasPanel assinaturas={assinaturas} minMeses={assinMinMeses} onMinMeses={onAssinMinMeses} />
+      <AssinaturasPanel assinaturas={assinaturas} minMeses={assinMinMeses} onMinMeses={onAssinMinMeses} uso={assinaturasUso} onResponder={onResponderAssinatura} />
 
       {totalRenda > 0 && despesas.length === 0 && <Empty icon="" title="Nenhuma despesa ainda" sub='Use "Lançamentos" ou importe uma fatura em "Cartões de Crédito".' />}
     </div>

@@ -1,6 +1,7 @@
 const { Router } = require("express");
 const { passport, googleEnabled } = require("../config/passport");
 const authController = require("../controllers/authController");
+const preferenciasController = require("../controllers/preferenciasController");
 const requireAuth = require("../middleware/auth");
 const { authLimiter } = require("../middleware/rateLimit");
 const { aiEnabled } = require("../services/aiImport");
@@ -72,6 +73,10 @@ router.post("/ping", requireAuth, (req, res) => res.json({ ok: true }));
 
 // Retrospectiva do mês: marca como vista (vale para qualquer papel da família).
 router.post("/retrospectiva/vista", requireAuth, authController.marcarRetrospectivaVista);
+
+// Outras preferências da pessoa: novidades já vistas e "ainda usa?" das assinaturas.
+router.post("/novidades/vistas", requireAuth, preferenciasController.marcarNovidadesVistas);
+router.post("/assinaturas/uso", requireAuth, preferenciasController.responderAssinatura);
 
 // Dados do usuário logado.
 router.get("/me", requireAuth, authController.me);

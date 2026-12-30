@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from "react";
-import { C, MONTH_NAMES, today, daysInMonth, CATEGORIES, salarioVigente, tint, holeritesVigentes, rendaHolerite, rendasExtrasDoMes, addMonths, aportesInvestimentoNoMes, mesRefDe } from "../lib/constants";
+import { C, MONTH_NAMES, today, daysInMonth, CATEGORIES, salarioVigente, tint, holeritesVigentes, rendaHolerite, rendasExtrasDoMes, addMonths, aportesInvestimentoNoMes, mesRefDe, todayStr } from "../lib/constants";
 import { calcParcelasPagas, emprestimoEstado, parcelaEmprestimoNoMes } from "../lib/finance";
 import * as api from "../lib/api";
 // A Visão Geral é a aba inicial → carregada direto. As demais vêm sob demanda
@@ -25,6 +25,11 @@ import { gerarNotificacoes } from "../lib/notifications";
 import CartaoRetrospectiva from "./Retrospectiva.jsx";
 import { mesDaRetrospectiva, montarRetrospectiva } from "../lib/retrospectiva";
 import { detectarAssinaturas } from "../lib/subscriptions";
+import { faturaEstimada, fixasPendentes, folgasFuturas, limiteDiario } from "../lib/planejamento";
+import { reservaFutura, reservaMetas } from "../lib/metas";
+import { MAX_ADIAMENTO, MAX_PARCELAS } from "../lib/compra";
+import { VERSOES, versoesNaoVistas } from "../lib/novidades";
+import Novidades from "./Novidades.jsx";
 import { CircleUser, Settings, Plus, LogOut, X, Sparkles, TriangleAlert } from "../lib/icons.jsx";
 import { Menu, ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -57,6 +62,11 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
   const [erroSync, setErroSync] = useState("");
   const [avisoGlobal, setAvisoGlobal] = useState("");
   const [retroVista, setRetroVista] = useState(user.retroVista || "");
+  const [assinaturasUso, setAssinaturasUso] = useState(user.assinaturasUso || {});
+  // Novidades abertas na tela: as que a pessoa ainda não viu, ou todas (pelo menu).
+  const [novidades, setNovidades] = useState(() => versoesNaoVistas({ vistas: user.novidadesVistas, criadoEm: user.createdAt }));
+  // Se não der para salvar, o aviso volta na próxima visita.
+  const fecharNovidades = () => { setNovidades([]); api.novidadesVistas(VERSOES[0].versao).catch(() => {}); };
 
   // Carrega tudo da API (na montagem e ao recarregar após um conflito).
   const carregar = useCallback(async () => {
@@ -252,8 +262,10 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
   const dayNow = (year === today.getFullYear() && monthIdx === today.getMonth()) ? today.getDate() : dim;
   const pctMes = (dayNow / dim) * 100;
   const pctGasto = totalRenda > 0 ? (totalDespesas / totalRenda) * 100 : 0;
-  const gastoDiario = useMemo(() => { if (!despesas.length || !dayNow) return 0; const maxD = Math.max(...despesas.map((d) => new Date(d.data + "T12:00:00").getDate()), 1); return despesasLancadas / maxD; }, [despesas, despesasLancadas, dayNow]);
-  const projecao = totalRenda - (gastoDiario * dim + parcelasMensais + parcelasCartaoMes + faturasCartaoMes + aportesInvestMes);
+  // Contas fixas (aluguel...) acontecem uma vez no mês: ficam fora do ritmo diário projetado.
+  const despesasFixas = useMemo(() => despesas.filter((d) => d.fixo).reduce((s, d) => s + d.valor, 0), [despesas]);
+  const gastoDiario = useMemo(() => { if (!despesas.length || !dayNow) return 0; const maxD = Math.max(...despesas.map((d) => new Date(d.data + "T12:00:00").getDate()), 1); return (despesasLancadas - despesasFixas) / maxD; }, [despesas, despesasLancadas, despesasFixas, dayNow]);
+  const projecao = totalRenda - (despesasFixas + gastoDiario * dim + parcelasMensais + parcelasCartaoMes + faturasCartaoMes + aportesInvestMes);
   const saldoAtual = totalRenda - totalDespesas;
   const totalEmprestimos = useMemo(() => emprestimos.reduce((s, e) => {
     const pago = e.pagoAuto !== false && e.dataPrimeira ? calcParcelasPagas(e.dataPrimeira, e.parcelas) : e.pago;
@@ -330,27 +342,50 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
     });
   }, [dataLoaded, retroVista, allDespesas, holerites, rendasExtras, emprestimos, parcelados, cartoes, investimentos, access]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Previsão de fluxo de caixa dos próximos 6 meses: renda recorrente − (compromissos
-  // já conhecidos do mês + média de gastos variáveis recentes). Sinaliza meses no vermelho.
-  const fluxoPrevisto = useMemo(() => {
+  // Previsão de fluxo de caixa dos `n` meses depois de (ano, mes): renda recorrente −
+  // (compromissos já conhecidos + média de gastos variáveis recentes + fatura estimada
+  // para os cartões que ainda não têm fatura no mês). Sinaliza meses no vermelho.
+  const preverFluxo = (ano, mes, n) => {
+    const ref = { ano, mesIdx: mes };
+    const lancadoEm = (y, m) => (allDespesas[`${y}-${m}`] || []).reduce((s, x) => s + x.valor, 0);
     const recentes = [];
     for (let i = 1; i <= 3; i++) {
-      const d = new Date(year, monthIdx - i, 1);
-      const v = (allDespesas[`${d.getFullYear()}-${d.getMonth()}`] || []).reduce((s, x) => s + x.valor, 0);
+      const d = new Date(ano, mes - i, 1);
+      const v = lancadoEm(d.getFullYear(), d.getMonth());
       if (v > 0) recentes.push(v);
     }
-    const runRate = recentes.length ? recentes.reduce((a, b) => a + b, 0) / recentes.length : despesasLancadas;
+    const runRate = recentes.length ? recentes.reduce((a, b) => a + b, 0) / recentes.length : lancadoEm(ano, mes);
     let saldoAcum = 0;
-    return Array.from({ length: 6 }, (_, i) => {
-      const d = new Date(year, monthIdx + 1 + i, 1);
+    return Array.from({ length: n }, (_, i) => {
+      const d = new Date(ano, mes + 1 + i, 1);
       const m = d.getMonth(), y = d.getFullYear();
       const renda = rendaNoMes(y, m);
-      const despesasMes = runRate + parcelasEmprestimosNoMes(y, m) + parcelasAvulsasNoMes(y, m) + faturasNoMes(y, m) + aportesInvestimentoNoMes(investimentos, y, m);
+      const despesasMes = runRate + parcelasEmprestimosNoMes(y, m) + parcelasAvulsasNoMes(y, m) + faturasNoMes(y, m) + faturaEstimada(cartoes, y, m, ref) + aportesInvestimentoNoMes(investimentos, y, m);
       const saldo = renda - despesasMes;
       saldoAcum += saldo;
       return { label: MONTH_NAMES[m].slice(0, 3), ano: y, mesIdx: m, renda, despesas: despesasMes, saldo, saldoAcum };
     });
-  }, [allDespesas, holerites, rendasExtras, emprestimos, parcelados, cartoes, investimentos, year, monthIdx, despesasLancadas]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  const fluxoPrevisto = useMemo(() => preverFluxo(year, monthIdx, 6), [allDespesas, holerites, rendasExtras, emprestimos, parcelados, cartoes, investimentos, year, monthIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Quanto posso gastar hoje?", "Posso comprar?" e folgas valem pelo calendário de
+  // hoje, não pelo mês exibido.
+  const anoHoje = today.getFullYear(), mesHoje = today.getMonth();
+  const reservaMensal = useMemo(() => reservaMetas(goals, today), [goals]);
+  const preverCompra = () => preverFluxo(anoHoje, mesHoje, MAX_PARCELAS + MAX_ADIAMENTO);
+  const folgas = useMemo(() => folgasFuturas({ parcelados, emprestimos, hoje: today }), [parcelados, emprestimos]);
+  const gastoDoDia = useMemo(() => {
+    const antes = new Date(anoHoje, mesHoje - 1, 1);
+    const doMes = allDespesas[`${anoHoje}-${mesHoje}`] || [];
+    const origens = origensNoMes(anoHoje, mesHoje);
+    const conta = {
+      hoje: today, renda: rendaNoMes(anoHoje, mesHoje), gastos: origens.reduce((s, o) => s + o.valor, 0), metas: reservaMensal,
+      cartaoEstimado: faturaEstimada(cartoes, anoHoje, mesHoje, { ano: anoHoje, mesIdx: mesHoje }),
+      fixas: fixasPendentes(doMes, allDespesas[`${antes.getFullYear()}-${antes.getMonth()}`]),
+      gastoHoje: doMes.filter((d) => d.data === todayStr() && !d.fixo).reduce((s, d) => s + d.valor, 0),
+    };
+    return { ...conta, origens, ...limiteDiario(conta) };
+  }, [allDespesas, holerites, rendasExtras, emprestimos, parcelados, cartoes, investimentos, reservaMensal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Perfis para a importação: cadastrados ("Meus Cartões") + os derivados do
   // histórico de importações. Os cadastrados têm prioridade e trazem os 4 finais.
@@ -378,6 +413,18 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
   const mudarAssinMinMeses = (n) => { const v = Math.max(1, Math.min(12, n)); setAssinMinMeses(v); try { localStorage.setItem("jp:assinMinMeses", String(v)); } catch { /* ignore */ } };
   const despesasTodas = useMemo(() => Object.values(allDespesas || {}).flat(), [allDespesas]);
   const assinaturas = useMemo(() => detectarAssinaturas({ cartoes, despesas: despesasTodas, minMeses: assinMinMeses }), [cartoes, despesasTodas, assinMinMeses]);
+
+  // Resposta ao "ainda usa?": aparece na hora e volta atrás se o servidor não salvar.
+  const responderAssinatura = async (chave, uso) => {
+    const antes = assinaturasUso;
+    setAssinaturasUso({ ...antes, [chave]: uso ? { uso, em: new Date().toISOString() } : undefined });
+    try {
+      setAssinaturasUso((await api.responderAssinatura(chave, uso)).assinaturasUso);
+    } catch {
+      setAssinaturasUso(antes);
+      setErroSync("Não deu para salvar sua resposta. Verifique sua conexão e tente de novo.");
+    }
+  };
 
   // Notificações proativas (saldo, faturas vencendo, metas, parcelas, aumentos...).
   const notificacoes = useMemo(() => gerarNotificacoes({
@@ -496,6 +543,7 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
                 </div>
               )}
             </div>
+            <button type="button" className="drawer-versao" onClick={() => { setDrawerOpen(false); setNovidades(VERSOES); }}><span>Versão {VERSOES[0].versao}</span><b>Novidades</b></button>
             <div className="drawer-foot">
               {canWrite && tabPermitida("lancamentos") && (
                 <button className="btn primary" onClick={() => go("lancamentos")}><Plus size={16} /> Novo lançamento</button>
@@ -514,7 +562,7 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
         <div key={tab} className="tab-fade">
         <Suspense fallback={<div style={{ padding: "48px 0", textAlign: "center", color: C.muted, fontSize: 13 }}>Carregando…</div>}>
         {tab === "dashboard" && tabPermitida("dashboard") && retro && <CartaoRetrospectiva r={retro} onVista={setRetroVista} />}
-        {tab === "dashboard" && tabPermitida("dashboard") && <DashboardTab income={income} setIncome={setIncome} rendaStr={rendaStr} rendaHerdada={rendaHerdada} salarioVig={salarioVig} totalRenda={totalRenda} rendaNum={rendaNum} extraNum={extraNum} rendaManualNum={rendaManualNum} rendaHoleritesNum={rendaHoleritesNum} extraManualNum={extraManualNum} rendaExtrasMembrosNum={rendaExtrasMembrosNum} membros={membros} holerites={holerites} setHolerites={saveHolerites} rendasExtras={rendasExtras} setRendasExtras={saveRendasExtras} totalDespesas={totalDespesas} despesasLancadas={despesasLancadas} parcelasMensais={parcelasMensais} parcelasCartaoMes={parcelasCartaoMes} faturasCartaoMes={faturasCartaoMes} aportesInvestMes={aportesInvestMes} saldoAtual={saldoAtual} projecao={projecao} pctMes={pctMes} pctGasto={pctGasto} gastoDiario={gastoDiario} statusInfo={statusInfo} porCategoria={porCategoria} orcamentos={orcamentos} budgets={budgets} setBudgets={saveBudgets} fluxoPrevisto={fluxoPrevisto} totalEmprestimos={totalEmprestimos} parcelVencendoMes={parcelVencendoMes} despesas={despesas} monthIdx={monthIdx} year={year} assinaturas={assinaturas} assinMinMeses={assinMinMeses} onAssinMinMeses={mudarAssinMinMeses} historicoMeses={historicoMeses} setTab={setTab} />}
+        {tab === "dashboard" && tabPermitida("dashboard") && <DashboardTab income={income} setIncome={setIncome} rendaStr={rendaStr} rendaHerdada={rendaHerdada} salarioVig={salarioVig} totalRenda={totalRenda} rendaNum={rendaNum} extraNum={extraNum} rendaManualNum={rendaManualNum} rendaHoleritesNum={rendaHoleritesNum} extraManualNum={extraManualNum} rendaExtrasMembrosNum={rendaExtrasMembrosNum} membros={membros} holerites={holerites} setHolerites={saveHolerites} rendasExtras={rendasExtras} setRendasExtras={saveRendasExtras} totalDespesas={totalDespesas} despesasLancadas={despesasLancadas} parcelasMensais={parcelasMensais} parcelasCartaoMes={parcelasCartaoMes} faturasCartaoMes={faturasCartaoMes} aportesInvestMes={aportesInvestMes} saldoAtual={saldoAtual} projecao={projecao} pctMes={pctMes} pctGasto={pctGasto} gastoDiario={gastoDiario} statusInfo={statusInfo} porCategoria={porCategoria} orcamentos={orcamentos} budgets={budgets} setBudgets={saveBudgets} fluxoPrevisto={fluxoPrevisto} totalEmprestimos={totalEmprestimos} gastoDoDia={year === anoHoje && monthIdx === mesHoje ? gastoDoDia : null} preverCompra={preverCompra} temRenda={gastoDoDia.renda > 0} reservaEm={(ano, mes) => reservaFutura(goals, ano, mes, today)} folgas={folgas} goals={goals} setGoals={canWrite && tabPermitida("metas") ? saveGoals : null} assinaturasUso={assinaturasUso} onResponderAssinatura={responderAssinatura} onCadastrarRenda={canWrite && tabPermitida("receitas") ? () => setTab("receitas") : null} despesas={despesas} monthIdx={monthIdx} year={year} assinaturas={assinaturas} assinMinMeses={assinMinMeses} onAssinMinMeses={mudarAssinMinMeses} historicoMeses={historicoMeses} setTab={setTab} />}
         {tab === "receitas" && tabPermitida("receitas") && <ReceitasTab totalRenda={totalRenda} rendaNum={rendaNum} extraNum={extraNum} pctMes={pctMes} pctGasto={pctGasto} membros={membros} holerites={holerites} setHolerites={saveHolerites} rendasExtras={rendasExtras} setRendasExtras={saveRendasExtras} monthIdx={monthIdx} year={year} />}
         {tab === "lancamentos" && tabPermitida("lancamentos") && <LancamentosTab despesas={despesas} setDespesasMk={setDespesasMk} membros={membros} />}
         {tab === "extrato" && tabPermitida("extrato") && <ExtratoTab despesas={despesas} setDespesasMk={setDespesasMk} totalDespesas={totalDespesas} cartoes={cartoes} emprestimos={emprestimos} investimentos={investimentos} holerites={holerites} rendasExtras={rendasExtras} temReceitas={tabPermitida("receitas")} monthIdx={monthIdx} year={year} setTab={setTab} membros={membros} />}
@@ -538,6 +586,7 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
         {tabPermitida("historico") && <button className="dock-nav" aria-current={tab === "historico"} onClick={() => go("historico")}><TabIcon id="historico" size={21} /> Histórico</button>}
       </nav>
 
+      {novidades.length > 0 && <Novidades versoes={novidades} onClose={fecharNovidades} />}
       {profileOpen && <ProfileModal user={user} onClose={() => setProfileOpen(false)} onUpdated={onUserUpdate} membros={membros} onSaveMembros={saveMembrosCascade} access={access} />}
     </div>
   );
