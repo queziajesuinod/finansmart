@@ -602,7 +602,7 @@ html, body { max-width: 100%; overflow-x: clip; }
 .ad-btn.danger { background: color-mix(in srgb, var(--a-danger) 12%, transparent); color: var(--a-danger); }
 .ad-btn.sm { padding: 7px 12px; font-size: 12px; }
 
-.ad-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+.ad-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 24px; }
 .ad-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px 17px; box-shadow: var(--shadow-sm), var(--edge); }
 .ad-kpi .ico { width: 34px; height: 34px; border-radius: var(--r-sm); display: grid; place-items: center; margin-bottom: 12px; }
 .ad-kpi .v { font-size: 26px; font-weight: 800; letter-spacing: -0.6px; line-height: 1; }

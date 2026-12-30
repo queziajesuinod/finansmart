@@ -41,8 +41,13 @@ async function rawRefresh() {
     return null;
   }
 }
+// Entre abas, um lock do navegador faz uma renovação por vez: duas abas usando o
+// mesmo cookie juntas pareceriam reuso de token e derrubariam a sessão.
+function refreshComLock() {
+  return navigator.locks ? navigator.locks.request("fs-refresh", rawRefresh) : rawRefresh();
+}
 function refreshSession() {
-  if (!refreshPromise) refreshPromise = rawRefresh().finally(() => { refreshPromise = null; });
+  if (!refreshPromise) refreshPromise = refreshComLock().finally(() => { refreshPromise = null; });
   return refreshPromise;
 }
 
@@ -104,6 +109,10 @@ export async function login(payload) {
   const data = await request("POST", "/auth/login", payload);
   setToken(data.token);
   return data;
+}
+// Presença: marca o usuário como online. Best-effort, não afeta o uso do app.
+export async function ping() {
+  try { await request("POST", "/auth/ping"); } catch { /* offline ou sessão expirada */ }
 }
 export async function me() {
   return request("GET", "/auth/me"); // { user, access }
@@ -281,6 +290,7 @@ export const admin = {
   userDetail: (id) => request("GET", `/admin/users/${id}`),
   userGrant: (id, b) => request("POST", `/admin/users/${id}/grant`, b),
   userRevoke: (id) => request("POST", `/admin/users/${id}/revoke`),
+  userDelete: (id, confirmacao) => request("DELETE", `/admin/users/${id}`, { confirmacao }),
   userRole: (id, b) => request("POST", `/admin/users/${id}/role`, b),
   imports: (page = 1) => request("GET", `/admin/imports?page=${page}`),
   globalRulePromote: (b) => request("POST", "/admin/global-rules", b),

@@ -5,7 +5,9 @@ import Dashboard from "./components/Dashboard.jsx";
 import LockedScreen from "./components/LockedScreen.jsx";
 const AdminTab = lazy(() => import("./components/tabs/AdminTab.jsx"));
 import { LoadingScreen } from "./components/Logo.jsx";
-import { refresh as refreshSession, logout as apiLogout } from "./lib/api.js";
+import { refresh as refreshSession, logout as apiLogout, ping } from "./lib/api.js";
+
+const PING_MS = 60 * 1000;
 
 export default function App() {
   const [session, setSession] = useState(null); // { user, access }
@@ -26,6 +28,17 @@ export default function App() {
       setLoading(false);
     })();
   }, []);
+
+  // Presença: avisa o servidor a cada minuto enquanto a aba está visível.
+  const userId = session?.user?.id;
+  useEffect(() => {
+    if (!userId) return undefined;
+    const avisar = () => { if (document.visibilityState === "visible") ping(); };
+    avisar();
+    const timer = setInterval(avisar, PING_MS);
+    document.addEventListener("visibilitychange", avisar);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", avisar); };
+  }, [userId]);
 
   function handleLogin(data) {
     // data = { token, user, access } (o token já foi salvo pelo api client)

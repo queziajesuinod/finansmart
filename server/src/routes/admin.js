@@ -24,6 +24,7 @@ router.put("/settings", a.putSettings);
 // Usuários
 router.get("/users", a.listUsers);
 router.get("/users/:id", a.userDetail);
+router.delete("/users/:id", a.deleteUser);
 router.post("/users/:id/grant", a.grantUser);
 router.post("/users/:id/revoke", a.revokeUser);
 router.post("/users/:id/role", a.setRole);

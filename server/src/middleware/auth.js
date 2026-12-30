@@ -5,6 +5,7 @@
 const { verifyToken } = require("../utils/jwt");
 const { User } = require("../models");
 const { resolveOwner } = require("../services/household");
+const { registrarAcesso } = require("../services/presence");
 
 module.exports = async function requireAuth(req, res, next) {
   try {
@@ -30,6 +31,7 @@ module.exports = async function requireAuth(req, res, next) {
     req.dataOwner = await resolveOwner(user);
     req.dataOwnerId = req.dataOwner.id;
     req.householdRole = user.householdOwnerId ? (user.householdRole || "member") : "owner";
+    await registrarAcesso(user);
     next();
   } catch (err) {
     next(err);

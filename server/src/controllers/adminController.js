@@ -1,6 +1,7 @@
 const { fn, col, literal, Op } = require("sequelize");
-const { User, Module, Plan, PlanModule, Subscription, CategoryRule, GlobalCategoryRule, ImportLog, Cartao, Despesa, Parcelado, Emprestimo, Membro, Goal } = require("../models");
+const { User, Module, Plan, PlanModule, Subscription, CategoryRule, GlobalCategoryRule, ImportLog, Cartao, Despesa, Parcelado, Emprestimo, Membro, Goal, sequelize } = require("../models");
 const { getVigenteSubscription } = require("../services/access");
+const { resumoAcessos } = require("../services/presence");
 const { getAllSettings, setSettings } = require("../services/settings");
 
 // ─── helpers ─────────────────────────────────────────────────
@@ -149,7 +150,7 @@ async function userDetail(req, res, next) {
       Subscription.findAll({ where: { userId: u.id }, include: [{ model: Plan, as: "plan" }], order: [["createdAt", "DESC"]], limit: 12 }),
     ]);
     res.json({
-      id: u.id, nome: u.nome, email: u.email, telefone: u.telefone, cpf: u.cpf, role: u.role, ativo: u.ativo, createdAt: u.createdAt,
+      id: u.id, nome: u.nome, email: u.email, telefone: u.telefone, cpf: u.cpf, role: u.role, ativo: u.ativo, createdAt: u.createdAt, ultimoAcessoEm: u.ultimoAcessoEm,
       counts: { cartoes, despesas, parcelados, emprestimos, membros, goals },
       subscriptions: subs.map((s) => ({ status: s.status, plano: s.plan ? s.plan.nome : null, criadaEm: s.createdAt, currentPeriodEnd: s.currentPeriodEnd, canceladaEm: s.canceladaEm })),
     });
@@ -163,10 +164,11 @@ async function overview(req, res, next) {
     const em7 = new Date(now.getTime() + 7 * 24 * 3600 * 1000);
     const inicioMes = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const [usuariosTotal, novosMes, subs] = await Promise.all([
+    const [usuariosTotal, novosMes, subs, acessos] = await Promise.all([
       User.count(),
       User.count({ where: { createdAt: { [Op.gte]: inicioMes } } }),
       Subscription.findAll({ where: { status: ["active", "trialing"] }, include: [{ model: Plan, as: "plan" }, { model: User, as: "user", attributes: ["nome", "email"] }] }),
+      resumoAcessos(now),
     ]);
     const ativas = subs.filter((s) => s.estaLiberada());
     // MRR estimado = soma dos preços base dos planos ativos (anual → /12). Não inclui
@@ -189,7 +191,7 @@ async function overview(req, res, next) {
       const n = await User.count({ where: { createdAt: { [Op.gte]: ini, [Op.lt]: fim } } });
       growth.push({ mes: `${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, "0")}`, novos: n });
     }
-    res.json({ usuariosTotal, novosMes, assinaturasAtivas: ativas.length, mrrCentavos, expirando, growth });
+    res.json({ usuariosTotal, novosMes, assinaturasAtivas: ativas.length, mrrCentavos, expirando, growth, ...acessos });
   } catch (e) { next(e); }
 }
 
@@ -244,6 +246,30 @@ async function revokeUser(req, res, next) {
   try {
     const n = await Subscription.update({ status: "canceled", canceladaEm: new Date() }, { where: { userId: req.params.id, status: ["active", "trialing"] } });
     res.json({ ok: true, canceladas: n[0] });
+  } catch (e) { next(e); }
+}
+// Exclui a conta e TODOS os dados do usuário (irreversível). As tabelas do domínio,
+// assinaturas, sessões e passkeys saem pelo ON DELETE CASCADE das migrations.
+// Exige o e-mail da conta como confirmação. Logins de familiares são de outras
+// pessoas: continuam existindo, só deixam de estar ligados a esta conta.
+async function deleteUser(req, res, next) {
+  try {
+    const user = await User.findByPk(req.params.id);
+    if (!user) return res.status(404).json({ error: "Usuário não encontrado.", code: "not_found" });
+    if (user.id === req.user.id) return res.status(400).json({ error: "Você não pode excluir a própria conta por aqui.", code: "self_delete" });
+    if (user.role === "admin") return res.status(400).json({ error: "Torne este admin um cliente antes de excluir.", code: "admin_delete" });
+    const confirmacao = String((req.body || {}).confirmacao || "").trim().toLowerCase();
+    if (confirmacao !== user.email.toLowerCase()) {
+      return res.status(400).json({ error: "Digite o e-mail do usuário para confirmar.", code: "confirmation_required" });
+    }
+    await sequelize.transaction(async (transaction) => {
+      await User.update(
+        { householdOwnerId: null, householdRole: null, membroId: null },
+        { where: { householdOwnerId: user.id }, transaction }
+      );
+      await user.destroy({ transaction });
+    });
+    res.json({ ok: true });
   } catch (e) { next(e); }
 }
 async function setRole(req, res, next) {
@@ -351,7 +377,7 @@ async function deleteGlobalRule(req, res, next) {
 module.exports = {
   listModules, createModule, updateModule, deleteModule,
   listPlans, createPlan, updatePlan, deletePlan,
-  listUsers, userDetail, grantUser, revokeUser, setRole,
+  listUsers, userDetail, grantUser, revokeUser, deleteUser, setRole,
   listImports, promoteGlobalRule, deleteGlobalRule,
   overview, getSettings, putSettings,
 };

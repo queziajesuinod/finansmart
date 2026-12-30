@@ -66,6 +66,10 @@ router.get("/config", async (req, res) => {
   res.json({ googleEnabled, aiImport: aiEnabled() && iaAtiva, cadastroPublico });
 });
 
+// Presença: o front chama a cada minuto com a aba visível. O registro do acesso
+// acontece no próprio requireAuth.
+router.post("/ping", requireAuth, (req, res) => res.json({ ok: true }));
+
 // Dados do usuário logado.
 router.get("/me", requireAuth, authController.me);
 

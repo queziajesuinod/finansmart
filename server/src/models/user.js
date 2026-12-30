@@ -19,6 +19,8 @@ module.exports = (sequelize, DataTypes) => {
       householdOwnerId: { type: DataTypes.UUID, allowNull: true },
       householdRole: { type: DataTypes.STRING(20), allowNull: true },
       membroId: { type: DataTypes.STRING, allowNull: true },
+      // Presença (ver services/presence.js).
+      ultimoAcessoEm: { type: DataTypes.DATE, allowNull: true },
     },
     { tableName: "users" }
   );

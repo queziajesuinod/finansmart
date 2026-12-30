@@ -9,6 +9,15 @@ import { Menu } from "lucide-react";
 import { Label, Field, Inp, Sel, MoneyInput } from "../ui";
 import { admin } from "../../lib/api";
 
+const ATUALIZA_VISAO_MS = 30 * 1000;
+const tempoAtras = (data) => {
+  const min = Math.max(0, Math.floor((Date.now() - new Date(data).getTime()) / 60000));
+  if (min < 1) return "agora há pouco";
+  if (min < 60) return `há ${min} min`;
+  if (min < 24 * 60) return `há ${Math.floor(min / 60)} h`;
+  const dias = Math.floor(min / (24 * 60));
+  return `há ${dias} dia${dias === 1 ? "" : "s"}`;
+};
 const iniciais = (s) => (s || "?").trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
 const AV = ["#6366F1,#4338CA", "#0EA5E9,#0369A1", "#F59E0B,#B45309", "#10B981,#047857", "#EC4899,#9D174D", "#8B5CF6,#5B21B6"];
 const avBg = (s) => { let h = 0; for (const c of String(s || "")) h = (h * 31 + c.charCodeAt(0)) % AV.length; return `linear-gradient(135deg, ${AV[h]})`; };
@@ -36,6 +45,15 @@ export default function AdminTab({ user, onBack, onLogout }) {
     if (sub === "visaogeral") loadOverview();
     if (sub === "planos") { loadModules(); loadPlans(); }
     if (sub === "importacoes") loadImports(1);
+  }, [sub]);
+
+  // Presença muda o tempo todo: mantém a visão geral atualizada enquanto aberta.
+  useEffect(() => {
+    if (sub !== "visaogeral") return undefined;
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") admin.overview().then(setOverview).catch(() => { /* tenta de novo no próximo ciclo */ });
+    }, ATUALIZA_VISAO_MS);
+    return () => clearInterval(t);
   }, [sub]);
 
   const NAV = [
@@ -106,7 +124,7 @@ export default function AdminTab({ user, onBack, onLogout }) {
           {msg && <div className="ad-alert ok">{msg}</div>}
 
           {sub === "visaogeral" && <VisaoGeralPanel head={atual} data={overview} />}
-          {sub === "usuarios" && <UsersPanel head={atual} plans={plans} flash={flash} fail={fail} />}
+          {sub === "usuarios" && <UsersPanel head={atual} user={user} plans={plans} onDeleted={loadOverview} flash={flash} fail={fail} />}
           {sub === "planos" && <PlansPanel head={atual} plans={plans} modules={modules} reload={loadPlans} flash={flash} fail={fail} />}
           {sub === "modulos" && <ModulesPanel head={atual} modules={modules} reload={loadModules} flash={flash} fail={fail} />}
           {sub === "importacoes" && <ImportacoesPanel head={atual} data={imports} reload={() => loadImports(imports.page || 1)} onPage={loadImports} flash={flash} fail={fail} />}
@@ -121,7 +139,10 @@ export default function AdminTab({ user, onBack, onLogout }) {
 function VisaoGeralPanel({ head, data }) {
   const d = data || {};
   const mrr = (d.mrrCentavos || 0) / 100;
+  const recentes = d.acessosRecentes || [];
   const KPIS = [
+    { l: "Online agora", v: d.onlineAgora ?? "—", c: d.onlineAgora ? C.emerald : C.muted, sub: "com o app aberto" },
+    { l: "Ativos (7 dias)", v: d.ativos7d ?? "—", c: C.accent, sub: "acessaram na última semana" },
     { l: "Usuários", v: d.usuariosTotal ?? "—", c: C.accent, sub: `+${d.novosMes || 0} este mês` },
     { l: "Assinaturas ativas", v: d.assinaturasAtivas ?? "—", c: C.emerald, sub: "liberadas agora" },
     { l: "MRR estimado", v: fmt(mrr), c: C.violet, sub: "receita recorrente/mês" },
@@ -141,6 +162,32 @@ function VisaoGeralPanel({ head, data }) {
             <div className="d">{k.sub}</div>
           </div>
         ))}
+      </div>
+
+      <div className="ad-panel">
+        <div className="ad-panel-head"><h2><Users size={15} /> Acessos nos últimos 7 dias</h2></div>
+        <div className="ad-tblwrap" style={{ maxHeight: 380, overflowY: "auto" }}>
+          <table className="ad-tbl">
+            <thead><tr><th>Usuário</th><th>Situação</th><th>Último acesso</th></tr></thead>
+            <tbody>
+              {recentes.length === 0
+                ? <tr><td colSpan={3} style={{ textAlign: "center", color: C.muted, padding: 24 }}>{data ? "Ninguém acessou nos últimos 7 dias." : "Carregando…"}</td></tr>
+                : recentes.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <div className="ad-ucell">
+                        <div className="ad-uav" style={{ background: avBg(u.email || u.nome) }}>{iniciais(u.nome || u.email)}</div>
+                        <div><b>{u.nome}</b><span>{u.email}</span></div>
+                      </div>
+                    </td>
+                    <td><span className={`ad-pill ${u.online ? "ok" : "off"}`}><i /> {u.online ? "Online" : "Offline"}</span></td>
+                    <td title={new Date(u.ultimoAcessoEm).toLocaleString("pt-BR")}>{u.online ? "agora" : tempoAtras(u.ultimoAcessoEm)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        {d.ativos7d > recentes.length && <div style={{ padding: "10px 18px", fontSize: 12, color: C.muted, borderTop: `1px solid ${C.border}` }}>Mostrando os {recentes.length} acessos mais recentes de {d.ativos7d}.</div>}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="ad-vg-grid">
@@ -185,7 +232,7 @@ function VisaoGeralPanel({ head, data }) {
 }
 
 // ─── USUÁRIOS ────────────────────────────────────────────────
-function UsersPanel({ head, plans, flash, fail }) {
+function UsersPanel({ head, user, plans, onDeleted, flash, fail }) {
   const [data, setData] = useState({ users: [], page: 1, pageSize: 15, total: 0 });
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState("");
@@ -193,6 +240,7 @@ function UsersPanel({ head, plans, flash, fail }) {
   const [role, setRole] = useState("");
   const [page, setPage] = useState(1);
   const [detalhe, setDetalhe] = useState(null);
+  const [excluindo, setExcluindo] = useState(null);
 
   const load = (p) => {
     const params = new URLSearchParams();
@@ -201,7 +249,11 @@ function UsersPanel({ head, plans, flash, fail }) {
     if (status) params.set("status", status);
     if (plano) params.set("plano", plano);
     if (role) params.set("role", role);
-    admin.users(params.toString()).then(setData).catch(fail);
+    return admin.users(params.toString()).then((r) => {
+      setData(r);
+      // A ação pode ter esvaziado a última página: volta uma.
+      if (r.users.length === 0 && r.page > 1) setPage(r.page - 1);
+    }).catch(fail);
   };
   // Volta pra página 1 ao mudar filtros.
   useEffect(() => { setPage(1); }, [busca, status, plano, role]);
@@ -237,7 +289,7 @@ function UsersPanel({ head, plans, flash, fail }) {
             <tbody>
               {data.users.length === 0
                 ? <tr><td colSpan={5} style={{ textAlign: "center", color: C.muted, padding: 28 }}>Nenhum usuário encontrado.</td></tr>
-                : data.users.map((u) => <UserRow key={u.id} u={u} plans={plans} reload={reload} onDetail={() => setDetalhe(u.id)} flash={flash} fail={fail} />)}
+                : data.users.map((u) => <UserRow key={u.id} u={u} plans={plans} reload={reload} onDetail={() => setDetalhe(u.id)} onDelete={u.id !== user?.id && u.role !== "admin" ? () => setExcluindo(u) : null} flash={flash} fail={fail} />)}
             </tbody>
           </table>
         </div>
@@ -253,6 +305,49 @@ function UsersPanel({ head, plans, flash, fail }) {
       </div>
 
       {detalhe && <UserDetailModal id={detalhe} onClose={() => setDetalhe(null)} fail={fail} />}
+      {excluindo && (
+        <ExcluirUsuarioModal
+          u={excluindo}
+          onClose={() => setExcluindo(null)}
+          onDone={() => { flash(`${excluindo.email} e todos os dados foram excluídos.`); setExcluindo(null); reload(); onDeleted(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// Exclusão definitiva: só habilita depois de digitar o e-mail da conta.
+function ExcluirUsuarioModal({ u, onClose, onDone }) {
+  const [texto, setTexto] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState("");
+  const confere = texto.trim().toLowerCase() === u.email.toLowerCase();
+  const fechar = () => { if (!enviando) onClose(); };
+
+  async function excluir(e) {
+    e.preventDefault();
+    if (!confere || enviando) return;
+    setEnviando(true); setErro("");
+    try { await admin.userDelete(u.id, texto.trim()); onDone(); }
+    catch (err) { setErro(err.message || "Não foi possível excluir."); setEnviando(false); }
+  }
+
+  return (
+    <div onClick={fechar} onKeyDown={(e) => { if (e.key === "Escape") fechar(); }} style={{ position: "fixed", inset: 0, background: "rgba(2,6,20,.5)", display: "grid", placeItems: "center", zIndex: 100, padding: 16 }}>
+      <form role="dialog" aria-modal="true" aria-labelledby="excluir-titulo" onSubmit={excluir} onClick={(e) => e.stopPropagation()} style={{ background: "var(--surface)", border: `1px solid ${C.border}`, borderRadius: 16, width: "min(460px,96vw)", padding: 20, boxShadow: "var(--shadow)" }}>
+        <h2 id="excluir-titulo" style={{ margin: "0 0 10px", fontSize: 16, fontWeight: 800, display: "flex", alignItems: "center", gap: 8 }}><TriangleAlert size={17} /> Excluir {u.nome}?</h2>
+        <p style={{ margin: "0 0 14px", fontSize: 13, lineHeight: 1.5, color: C.subtle }}>
+          Apaga a conta e tudo o que é dela: lançamentos, cartões, empréstimos, metas, investimentos, assinaturas e acessos. Não dá para desfazer. Familiares com login próprio mantêm a conta, mas perdem o acesso a estes dados.
+        </p>
+        <Field label={`Digite ${u.email} para confirmar`}>
+          <Inp autoFocus autoComplete="off" aria-label="E-mail do usuário para confirmar a exclusão" value={texto} onChange={(e) => setTexto(e.target.value)} />
+        </Field>
+        {erro && <div className="ad-alert err" role="alert" style={{ margin: "12px 0 0" }}>{erro}</div>}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+          <button type="button" className="ad-btn ghost" onClick={fechar} disabled={enviando}>Cancelar</button>
+          <button type="submit" className="ad-btn danger" disabled={!confere || enviando} style={{ opacity: !confere || enviando ? 0.45 : 1 }}><Trash2 size={15} /> {enviando ? "Excluindo…" : "Excluir tudo"}</button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -271,7 +366,7 @@ function UserDetailModal({ id, onClose, fail }) {
         <div style={{ padding: 18 }}>
           {!d ? <div style={{ color: C.muted, fontSize: 13 }}>Carregando…</div> : (
             <>
-              <div style={{ fontSize: 12, color: C.muted, marginBottom: 16 }}>{d.email}{d.telefone ? ` · ${d.telefone}` : ""}{d.cpf ? ` · ${d.cpf}` : ""} · desde {new Date(d.createdAt).toLocaleDateString("pt-BR")}{d.role === "admin" ? " · admin" : ""}</div>
+              <div style={{ fontSize: 12, color: C.muted, marginBottom: 16 }}>{d.email}{d.telefone ? ` · ${d.telefone}` : ""}{d.cpf ? ` · ${d.cpf}` : ""} · desde {new Date(d.createdAt).toLocaleDateString("pt-BR")}{d.ultimoAcessoEm ? ` · último acesso ${tempoAtras(d.ultimoAcessoEm)}` : ""}{d.role === "admin" ? " · admin" : ""}</div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10, marginBottom: 20 }}>
                 {counts.map(([l, v]) => (
                   <div key={l} style={{ background: "var(--fill-2)", borderRadius: 10, padding: "10px 12px" }}>
@@ -295,13 +390,13 @@ function UserDetailModal({ id, onClose, fail }) {
   );
 }
 
-function UserRow({ u, plans, reload, onDetail, flash, fail }) {
+function UserRow({ u, plans, reload, onDetail, onDelete, flash, fail }) {
   const [open, setOpen] = useState(false);
   const [planSlug, setPlanSlug] = useState(plans[0]?.slug || "");
   const [dias, setDias] = useState("30");
   const liberado = u.subscription?.liberado;
   const status = liberado ? "ok" : (u.subscription ? "warn" : "off");
-  const statusLabel = liberado ? "Liberado" : (u.subscription ? (u.subscription.status || "Pendente") : "Sem assinatura");
+  const statusLabel = liberado ? "Liberado" : (u.subscription ? (u.subscription.status === "canceled" ? "Revogado" : "Pendente") : "Sem assinatura");
 
   useEffect(() => { if (plans.length && !plans.some((p) => p.slug === planSlug)) setPlanSlug(plans[0].slug); }, [plans]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -344,6 +439,7 @@ function UserRow({ u, plans, reload, onDetail, flash, fail }) {
               <button className="ad-btn primary" onClick={grant}>Liberar acesso</button>
               {liberado && <button className="ad-btn danger" onClick={revoke}>Revogar</button>}
               <button className="ad-btn ghost" onClick={toggleRole}>{u.role === "admin" ? "Tornar cliente" : "Tornar admin"}</button>
+              {onDelete && <button className="ad-btn danger" onClick={onDelete}><Trash2 size={15} /> Excluir tudo</button>}
             </div>
           </td>
         </tr>

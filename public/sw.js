@@ -3,9 +3,11 @@
    - Navegações (HTML) → network-first, com fallback ao index em cache (offline).
    - Assets estáticos (JS/CSS/fontes/imagens) → cache-first (hash no nome garante
      que um novo deploy busca o arquivo novo; caches antigos são limpos no activate).
-   - Requisições de API (/api, /auth) e de outras origens → nunca são cacheadas.
+   - Requisições de API (/api, /auth, /admin/*, /plans…) e de outras origens → nunca são cacheadas.
    Bump CACHE ao mudar a lógica deste arquivo. */
-const CACHE = "jose-planeja-v2";
+const CACHE = "jose-planeja-v3";
+// Mesmos prefixos de API do servidor (server/src/app.js). Dados sempre da rede.
+const API = /^\/(api|auth|admin|plans|health|app)(\/|$)/;
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -25,7 +27,8 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;            // API cross-origin no dev, extensões, etc.
-  if (url.pathname.startsWith("/api") || url.pathname.startsWith("/auth")) return; // dados sempre da rede
+  // "/admin" exata é uma PÁGINA: a navegação segue para o bloco abaixo.
+  if (API.test(url.pathname) && !(req.mode === "navigate" && /^\/admin\/?$/.test(url.pathname))) return;
 
   // HTML / navegação → rede primeiro, cai para o app-shell em cache quando offline.
   if (req.mode === "navigate") {
