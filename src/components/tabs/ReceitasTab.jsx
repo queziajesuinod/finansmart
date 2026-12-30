@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { C, MONTH_NAMES, fmt, fmtPct, entradasDoMes } from "../../lib/constants";
-import { Card, Label, Empty, STitle } from "../ui";
+import { Card, Label, Empty, STitle, Valores } from "../ui";
 import { Calendar } from "../../lib/icons.jsx";
 import RendaMembros from "../RendaMembros.jsx";
 import { membrosOrdenados, nomeMembro } from "../Membros.jsx";
@@ -27,7 +27,7 @@ export default function ReceitasTab({ totalRenda, rendaNum, extraNum, pctMes, pc
               <div className="vg-kic">Renda de {MONTH_NAMES[monthIdx].slice(0, 3)}/{year}</div>
               <span className="vg-chip" style={{ background: chip.bg, color: chip.fg, borderColor: chip.bd }}>{fmtPct(pctGasto)} já usada</span>
             </div>
-            <div className="vg-bal"><small>R$</small>{fmtNum(totalRenda)}</div>
+            <Valores><div className="vg-bal valor"><small>R$</small>{fmtNum(totalRenda)}</div></Valores>
             <div className="vg-desc">{entradas.length} entrada{entradas.length === 1 ? "" : "s"} no mês · {fmtPct(pctMes)} do mês concluído</div>
             <div className="vg-splits">
               <div className="vg-split"><div className="l"><span className="vg-dot" style={{ background: "#ADADFF" }} />Fixa (holerites)</div><div className="v">{fmt(rendaNum)}</div></div>

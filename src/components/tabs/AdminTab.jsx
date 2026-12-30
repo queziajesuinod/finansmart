@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import { C, fmt, CATEGORIES, catById } from "../../lib/constants";
 import { Component, Package, Users, Plus, Save, SquareCheck, Square, Pencil, Trash2, Undo2, LogOut, FileText, ArrowLeftRight, TriangleAlert, LayoutGrid, Settings, Siren, X } from "../../lib/icons.jsx";
 import { Menu } from "lucide-react";
-import { Label, Field, Inp, Sel, MoneyInput } from "../ui";
+import { Label, Field, Inp, Sel, MoneyInput, Valores } from "../ui";
 import { admin } from "../../lib/api";
 
 const ATUALIZA_VISAO_MS = 30 * 1000;
@@ -154,15 +154,15 @@ function VisaoGeralPanel({ head, data }) {
     <div>
       <div className="ad-head"><div><h1>{head.titulo}</h1><p>{head.desc}</p></div></div>
 
-      <div className="ad-kpis">
+      <Valores className="ad-kpis">
         {KPIS.map((k) => (
           <div key={k.l} className="ad-kpi">
-            <div className="v" style={{ color: k.c }}>{k.v}</div>
+            <div className="v valor" style={{ color: k.c }}>{k.v}</div>
             <div className="l">{k.l}</div>
             <div className="d">{k.sub}</div>
           </div>
         ))}
-      </div>
+      </Valores>
 
       <div className="ad-panel">
         <div className="ad-panel-head"><h2><Users size={15} /> Acessos nos últimos 7 dias</h2></div>

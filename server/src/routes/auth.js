@@ -70,6 +70,9 @@ router.get("/config", async (req, res) => {
 // acontece no próprio requireAuth.
 router.post("/ping", requireAuth, (req, res) => res.json({ ok: true }));
 
+// Retrospectiva do mês: marca como vista (vale para qualquer papel da família).
+router.post("/retrospectiva/vista", requireAuth, authController.marcarRetrospectivaVista);
+
 // Dados do usuário logado.
 router.get("/me", requireAuth, authController.me);
 

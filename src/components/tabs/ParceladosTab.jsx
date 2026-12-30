@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useState, useRef, useEffect } from "react";
 import { C, CATEGORIES, todayStr, fmt, genId, catById, tint, addMonths, monthDiff } from "../../lib/constants";
-import { Card, Label, Field, Inp, Sel, Btn, Badge, Bar, Empty, STitle, Divider, IcoTxt, MoneyInput } from "../ui";
+import { Card, Label, Field, Inp, Sel, Btn, Badge, Bar, Empty, STitle, Divider, IcoTxt, MoneyInput, Valores, fonteValor } from "../ui";
 import { CatIcon, Pencil, Trash2, Save, Check, ShoppingBag, Flag, Siren } from "../../lib/icons.jsx";
 import { MembroSelect, MembroFilter, pertenceAoMembro, membrosOrdenados, nomeMembro } from "../Membros.jsx";
 import { primeiraParcelaCartao } from "../../lib/finance";
@@ -141,14 +141,14 @@ export default function ParceladosTab({ parcelados, setParcelados, year, monthId
           <MembroSelect membros={membros} value={form.membroId} onChange={(v) => setForm((p) => ({ ...p, membroId: v }))} label="De quem é esta compra?" style={{ marginBottom: 12 }} />
           {valorTotal > 0 && n > 0 && (
             <div style={{ background: "rgba(6,182,212,0.07)", border: `1px solid rgba(6,182,212,0.2)`, borderRadius: 10, padding: "12px", marginBottom: 14 }}>
-              <div className="stat-grid">
+              <Valores className="stat-grid">
                 {[{ l: "Parcela Mensal", v: fmt(valorParcela), c: C.cyan }, { l: "Total da Compra", v: fmt(valorTotal), c: C.text }, { l: "Parcelas Restantes", v: Math.max(0, n - pAtual + 1), c: C.amber }].map((x) => (
                   <div key={x.l} style={{ background: "var(--fill-2)", borderRadius: 8, padding: "9px" }}>
                     <Label>{x.l}</Label>
-                    <div style={{ fontSize: 14, fontWeight: 800, color: x.c }}>{x.v}</div>
+                    <div className="valor" style={{ fontSize: fonteValor("14px"), fontWeight: 800, color: x.c }}>{x.v}</div>
                   </div>
                 ))}
-              </div>
+              </Valores>
             </div>
           )}
           <div style={{ display: "flex", gap: 10 }}>
@@ -191,14 +191,14 @@ export default function ParceladosTab({ parcelados, setParcelados, year, monthId
                 <button className="mini-act" aria-label="Excluir" onClick={() => setParcelados(parcelados.filter((x) => x.id !== p.id))} style={{ padding: "6px 8px", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: 8, color: C.red, cursor: "pointer" }}><Trash2 size={13} /></button>
               </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 8, marginBottom: 10 }}>
+            <Valores className="stat-grid" style={{ marginBottom: 10 }}>
               {[{ l: "Parcela Mensal", v: fmt(p.valorParcela), c: C.cyan }, { l: "Valor Total", v: fmt(p.valorTotal), c: C.text }, { l: "Parc. atual (est.)", v: `${curParcela}/${p.totalParcelas}`, c: C.indigo }, { l: "Encerra", v: fim.toLocaleDateString("pt-BR", { month: "short", year: "numeric" }), c: encerrando ? C.amber : C.muted }].map((x) => (
                 <div key={x.l} style={{ background: "var(--fill-2)", borderRadius: 8, padding: "8px 10px" }}>
                   <Label>{x.l}</Label>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: x.c }}>{x.v}</div>
+                  <div className="valor" style={{ fontSize: fonteValor("12px"), fontWeight: 700, color: x.c }}>{x.v}</div>
                 </div>
               ))}
-            </div>
+            </Valores>
             <div style={{ marginBottom: 4 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: C.muted, marginBottom: 4 }}>
                 <span>Progresso</span><span><Badge label={st.label} color={st.color} /></span>

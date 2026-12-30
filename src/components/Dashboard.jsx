@@ -22,6 +22,8 @@ import ThemeToggle from "./ThemeToggle.jsx";
 import ProfileModal from "./ProfileModal.jsx";
 import NotificationBell from "./NotificationBell.jsx";
 import { gerarNotificacoes } from "../lib/notifications";
+import CartaoRetrospectiva from "./Retrospectiva.jsx";
+import { mesDaRetrospectiva, montarRetrospectiva } from "../lib/retrospectiva";
 import { detectarAssinaturas } from "../lib/subscriptions";
 import { CircleUser, Settings, Plus, LogOut, X, Sparkles, TriangleAlert } from "../lib/icons.jsx";
 import { Menu, ChevronLeft, ChevronRight } from "lucide-react";
@@ -54,6 +56,7 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
   const [dataLoaded, setDataLoaded] = useState(false);
   const [erroSync, setErroSync] = useState("");
   const [avisoGlobal, setAvisoGlobal] = useState("");
+  const [retroVista, setRetroVista] = useState(user.retroVista || "");
 
   // Carrega tudo da API (na montagem e ao recarregar após um conflito).
   const carregar = useCallback(async () => {
@@ -196,6 +199,16 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
   // ao registrar a baixa, passa a contar só o que foi quitado.
   const faturasNoMes = (y, m) => (cartoes || []).filter((c) => c.mesRef === `${y}-${m}`).reduce((s, c) => s + (c.valorPago == null ? (c.total || 0) : (Number(c.valorPago) || 0)), 0);
 
+  // Saídas do mês por origem (a soma é o total de gastos do mês).
+  const origensNoMes = (y, m) => [
+    { id: "lancamentos", nome: "Lançamentos", valor: (allDespesas[`${y}-${m}`] || []).reduce((s, x) => s + x.valor, 0) },
+    { id: "cartao", nome: "Cartão de crédito", valor: faturasNoMes(y, m) },
+    { id: "emprestimos", nome: "Empréstimos", valor: parcelasEmprestimosNoMes(y, m) },
+    { id: "parcelados", nome: "Parcelados", valor: parcelasAvulsasNoMes(y, m) },
+    { id: "investimentos", nome: "Investimentos", valor: aportesInvestimentoNoMes(investimentos, y, m) },
+  ];
+  const gastosNoMes = (y, m) => origensNoMes(y, m).reduce((s, o) => s + o.valor, 0);
+
   // Renda fixa estruturada: soma da renda dos holerites vigentes no mês
   // (líquido + benefícios/outros rendimentos).
   const holeritesDoMes = useMemo(() => holeritesVigentes(holerites, year, monthIdx), [holerites, year, monthIdx]);
@@ -297,9 +310,25 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
   const historicoMeses = useMemo(() => Array.from({ length: 6 }, (_, i) => {
     const d = new Date(year, monthIdx - 5 + i, 1);
     const m = d.getMonth(), y = d.getFullYear();
-    const lancadas = (allDespesas[`${y}-${m}`] || []).reduce((s, x) => s + x.valor, 0);
-    return { label: MONTH_NAMES[m].slice(0, 3), despesas: lancadas + parcelasEmprestimosNoMes(y, m) + parcelasAvulsasNoMes(y, m) + faturasNoMes(y, m) + aportesInvestimentoNoMes(investimentos, y, m), renda: rendaNoMes(y, m) };
+    return { label: MONTH_NAMES[m].slice(0, 3), despesas: gastosNoMes(y, m), renda: rendaNoMes(y, m) };
   }), [allDespesas, holerites, rendasExtras, emprestimos, parcelados, cartoes, investimentos, year, monthIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Retrospectiva do mês passado (pelo calendário, não pelo mês exibido), até a
+  // pessoa abrir. Volta sozinha na próxima virada de mês.
+  const retro = useMemo(() => {
+    const { ano, mesIdx, mes } = mesDaRetrospectiva();
+    if (!dataLoaded || retroVista >= mes) return null;
+    const antes = new Date(ano, mesIdx - 1, 1);
+    const totais = (y, m) => ({ entrou: rendaNoMes(y, m), saiu: gastosNoMes(y, m) });
+    return montarRetrospectiva({
+      ano, mesIdx, mes,
+      atual: totais(ano, mesIdx),
+      anterior: totais(antes.getFullYear(), antes.getMonth()),
+      origens: origensNoMes(ano, mesIdx),
+      despesas: allDespesas[`${ano}-${mesIdx}`] || [],
+      cartoes, comCartao: (access?.modulos || []).includes("cartoes"),
+    });
+  }, [dataLoaded, retroVista, allDespesas, holerites, rendasExtras, emprestimos, parcelados, cartoes, investimentos, access]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Previsão de fluxo de caixa dos próximos 6 meses: renda recorrente − (compromissos
   // já conhecidos do mês + média de gastos variáveis recentes). Sinaliza meses no vermelho.
@@ -484,6 +513,7 @@ export default function Dashboard({ user, access, onLogout, onUserUpdate, initia
 
         <div key={tab} className="tab-fade">
         <Suspense fallback={<div style={{ padding: "48px 0", textAlign: "center", color: C.muted, fontSize: 13 }}>Carregando…</div>}>
+        {tab === "dashboard" && tabPermitida("dashboard") && retro && <CartaoRetrospectiva r={retro} onVista={setRetroVista} />}
         {tab === "dashboard" && tabPermitida("dashboard") && <DashboardTab income={income} setIncome={setIncome} rendaStr={rendaStr} rendaHerdada={rendaHerdada} salarioVig={salarioVig} totalRenda={totalRenda} rendaNum={rendaNum} extraNum={extraNum} rendaManualNum={rendaManualNum} rendaHoleritesNum={rendaHoleritesNum} extraManualNum={extraManualNum} rendaExtrasMembrosNum={rendaExtrasMembrosNum} membros={membros} holerites={holerites} setHolerites={saveHolerites} rendasExtras={rendasExtras} setRendasExtras={saveRendasExtras} totalDespesas={totalDespesas} despesasLancadas={despesasLancadas} parcelasMensais={parcelasMensais} parcelasCartaoMes={parcelasCartaoMes} faturasCartaoMes={faturasCartaoMes} aportesInvestMes={aportesInvestMes} saldoAtual={saldoAtual} projecao={projecao} pctMes={pctMes} pctGasto={pctGasto} gastoDiario={gastoDiario} statusInfo={statusInfo} porCategoria={porCategoria} orcamentos={orcamentos} budgets={budgets} setBudgets={saveBudgets} fluxoPrevisto={fluxoPrevisto} totalEmprestimos={totalEmprestimos} parcelVencendoMes={parcelVencendoMes} despesas={despesas} monthIdx={monthIdx} year={year} assinaturas={assinaturas} assinMinMeses={assinMinMeses} onAssinMinMeses={mudarAssinMinMeses} historicoMeses={historicoMeses} setTab={setTab} />}
         {tab === "receitas" && tabPermitida("receitas") && <ReceitasTab totalRenda={totalRenda} rendaNum={rendaNum} extraNum={extraNum} pctMes={pctMes} pctGasto={pctGasto} membros={membros} holerites={holerites} setHolerites={saveHolerites} rendasExtras={rendasExtras} setRendasExtras={saveRendasExtras} monthIdx={monthIdx} year={year} />}
         {tab === "lancamentos" && tabPermitida("lancamentos") && <LancamentosTab despesas={despesas} setDespesasMk={setDespesasMk} membros={membros} />}

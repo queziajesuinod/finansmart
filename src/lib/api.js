@@ -121,6 +121,8 @@ export async function me() {
 export async function refresh() {
   return refreshSession(); // { token, user, access } | null
 }
+// Retrospectiva mensal aberta: some em todos os aparelhos da pessoa.
+export function retrospectivaVista(mes) { return request("POST", "/auth/retrospectiva/vista", { mes }); }
 export function updateProfile(payload) { return request("PUT", "/auth/profile", payload); } // { user }
 export function changePassword(payload) { return request("POST", "/auth/change-password", payload); }
 export async function logout() {

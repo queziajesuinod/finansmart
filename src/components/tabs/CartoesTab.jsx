@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useState, useEffect } from "react";
 import { C, CATEGORIES, MONTH_NAMES, fmt, fmtPct, catById, genId, tint, todayStr } from "../../lib/constants";
-import { Card, Label, Field, Inp, Sel, Btn, Badge, Bar, Empty, STitle, IcoTxt, MoneyInput } from "../ui";
+import { Card, Label, Field, Inp, Sel, Btn, Badge, Bar, Empty, STitle, IcoTxt, MoneyInput, Valores, fonteValor } from "../ui";
 import { CatIcon, CreditCard, Trash2, ReceiptText, Wallet, ArrowLeftRight, WalletCards, ShoppingCart, ShoppingBag, ChartColumn, Users, Save, Pencil, X, FilePlus, Undo2 } from "../../lib/icons.jsx";
 import { MerchantIcon, CardBrandTile } from "../../lib/brandIcons.jsx";
 import { nomeMembro, membroEfetivo } from "../Membros.jsx";
@@ -195,7 +195,7 @@ export default function CartoesTab({ cartoes, setCartoes, cardProfiles, setCardP
 
       {!semFaturasMes && (
       <>
-      <div className="stat-grid" style={{ marginBottom: 16 }}>
+      <Valores className="stat-grid" style={{ marginBottom: 16 }}>
         {[
           { l: `Faturas de ${mesNome}`, v: fmt(totalFaturas), c: C.amber, Icon: ReceiptText },
           { l: "Saldo devedor", v: fmt(totalSaldoDevedor), c: C.red, Icon: CreditCard },
@@ -204,10 +204,10 @@ export default function CartoesTab({ cartoes, setCartoes, cardProfiles, setCardP
           <Card key={x.l} style={{ padding: "12px 13px" }}>
             <div style={{ marginBottom: 6, color: x.c }}><x.Icon size={16} strokeWidth={2} /></div>
             <Label>{x.l}</Label>
-            <div style={{ fontSize: 14, fontWeight: 800, color: x.c }}>{x.v}</div>
+            <div className="valor" style={{ fontSize: fonteValor("14px"), fontWeight: 800, color: x.c }}>{x.v}</div>
           </Card>
         ))}
-      </div>
+      </Valores>
       {outrosMeses > 0 && (
         <div style={{ fontSize: 11, color: C.muted, marginBottom: 12, marginTop: -4 }}>Mostrando só as faturas de {mesNome}. Há +{outrosMeses} em outros meses (navegue pelos meses no topo).</div>
       )}
@@ -299,14 +299,14 @@ export default function CartoesTab({ cartoes, setCartoes, cardProfiles, setCardP
               </div>
             )}
 
-            <div className="stat-grid" style={{ marginBottom: 12 }}>
+            <Valores className="stat-grid" style={{ marginBottom: 12 }}>
               {[{ l: "Valor da fatura", v: fmt(usado), c: C.amber }, { l: "Pago", v: conciliada ? fmt(Number(pago) || 0) : "—", c: C.emerald }, { l: "Disponível no cartão", v: limiteCartao > 0 ? fmt(dispCartao) : "—", c: C.emerald }].map((x) => (
                 <div key={x.l} style={{ background: "var(--fill-2)", borderRadius: 8, padding: "9px 11px" }}>
                   <Label>{x.l}</Label>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: x.c }}>{x.v}</div>
+                  <div className="valor" style={{ fontSize: fonteValor("13px"), fontWeight: 700, color: x.c }}>{x.v}</div>
                 </div>
               ))}
-            </div>
+            </Valores>
 
             {/* Baixa da fatura — regime de caixa: registra quanto foi pago */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { C, fmt } from "../../lib/constants";
-import { Card, STitle, IcoTxt } from "../ui";
+import { Card, STitle, IcoTxt, Valores, fonteValor } from "../ui";
 import { ChartColumn } from "../../lib/icons.jsx";
 
 // Caminhos (linha + área) de uma série, escalada de 0 ao máximo comum.
@@ -44,20 +44,22 @@ export default function HistoricoTab({ historicoMeses }) {
         </div>
       </Card>
 
+      <Valores>
       {historicoMeses.map((h, i) => {
         const saldo = h.renda - h.despesas;
         const temDado = h.renda > 0 || h.despesas > 0;
         return (
-          <div key={i} style={{ background: C.surface, borderRadius: "var(--r-lg)", padding: "12px 15px", marginBottom: 8, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, border: `1px solid ${C.border}`, boxShadow: "var(--shadow-sm), var(--edge)" }}>
-            <span style={{ fontSize: 13, fontWeight: 700, minWidth: 40 }}>{h.label}</span>
-            <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
-              <span style={{ fontSize: 12, color: C.emerald, fontWeight: 700 }}>{h.renda > 0 ? fmt(h.renda) : "—"}</span>
-              <span style={{ fontSize: 12, color: C.amber, fontWeight: 700 }}>{h.despesas > 0 ? fmt(h.despesas) : "—"}</span>
-              <span style={{ fontSize: 13, fontWeight: 800, color: saldo >= 0 ? C.primary : C.red, minWidth: 82, textAlign: "right" }}>{temDado ? fmt(saldo) : "—"}</span>
+          <div key={i} style={{ background: C.surface, borderRadius: "var(--r-lg)", padding: "12px 15px", marginBottom: 8, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px 10px", border: `1px solid ${C.border}`, boxShadow: "var(--shadow-sm), var(--edge)" }}>
+            <span style={{ fontSize: 13, fontWeight: 700, minWidth: 30 }}>{h.label}</span>
+            <div style={{ flex: "1 1 270px", maxWidth: 420, minWidth: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, alignItems: "center", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+              <span className="valor" style={{ fontSize: fonteValor("12px"), color: C.emerald, fontWeight: 700 }}>{h.renda > 0 ? fmt(h.renda) : "—"}</span>
+              <span className="valor" style={{ fontSize: fonteValor("12px"), color: C.amber, fontWeight: 700 }}>{h.despesas > 0 ? fmt(h.despesas) : "—"}</span>
+              <span className="valor" style={{ fontSize: fonteValor("13px"), fontWeight: 800, color: saldo >= 0 ? C.primary : C.red }}>{temDado ? fmt(saldo) : "—"}</span>
             </div>
           </div>
         );
       })}
+      </Valores>
     </div>
   );
 }

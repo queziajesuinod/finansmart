@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useState } from "react";
 import { C, MONTH_NAMES, fmt, genId, todayStr, tint, mesRefDe } from "../../lib/constants";
-import { Card, Label, Field, Inp, Sel, Btn, Empty, STitle, IcoTxt, MoneyInput } from "../ui";
+import { Card, Label, Field, Inp, Sel, Btn, Empty, STitle, IcoTxt, MoneyInput, Valores, fonteValor } from "../ui";
 import { Pencil, Trash2, Check, Save, TrendingUp, Wallet, PiggyBank, RefreshCw } from "../../lib/icons.jsx";
 import { MembroSelect, MembroFilter, pertenceAoMembro, membrosOrdenados, nomeMembro } from "../Membros.jsx";
 
@@ -123,7 +123,7 @@ export default function InvestimentosTab({ investimentos = [], setInvestimentos,
                 <div className="vg-kic">Patrimônio · {MONTH_NAMES[monthIdx].slice(0, 3)}/{year}</div>
                 <span className="vg-chip" style={{ background: up ? "rgba(51,214,159,.18)" : "rgba(255,107,134,.18)", color: up ? "#9DF2CF" : "#FFB3C1", borderColor: up ? "rgba(51,214,159,.45)" : "rgba(255,107,134,.45)" }}>{up ? "▲" : "▼"} {Math.abs(rendPct).toFixed(1).replace(".", ",")}%</span>
               </div>
-              <div className="vg-bal"><small>R$</small>{fmtNum(totalSaldo)}</div>
+              <Valores><div className="vg-bal valor"><small>R$</small>{fmtNum(totalSaldo)}</div></Valores>
               <div className="vg-desc">{lista.length} aplicaç{lista.length === 1 ? "ão" : "ões"} · rendimento {fmt(totalRend)}</div>
               <div className="vg-splits">
                 <div className="vg-split"><div className="l"><span className="vg-dot" style={{ background: "#ADADFF" }} />Aplicado</div><div className="v">{fmt(totalAplicado)}</div></div>
@@ -218,7 +218,7 @@ export default function InvestimentosTab({ investimentos = [], setInvestimentos,
               </div>
             </div>
 
-            <div className="stat-grid" style={{ marginBottom: 12 }}>
+            <Valores className="stat-grid" style={{ marginBottom: 12 }}>
               {[
                 { l: "Valor aplicado", v: fmt(aplicado), c: C.text },
                 { l: atual.mesRef ? `Saldo (${labelMesRef(atual.mesRef)})` : "Saldo (sem atualização)", v: fmt(atual.saldo), c: C.emerald },
@@ -226,10 +226,10 @@ export default function InvestimentosTab({ investimentos = [], setInvestimentos,
               ].map((x) => (
                 <div key={x.l} style={{ background: "var(--fill-2)", borderRadius: 8, padding: "9px 11px" }}>
                   <Label>{x.l}</Label>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: x.c }}>{x.v}</div>
+                  <div className="valor" style={{ fontSize: fonteValor("13px"), fontWeight: 700, color: x.c }}>{x.v}</div>
                 </div>
               ))}
-            </div>
+            </Valores>
 
             <div style={{ background: "var(--fill-2)", border: `1px solid ${C.border}`, borderRadius: 11, padding: "12px 14px" }}>
               <Label>Atualização mensal · {mesLabel}</Label>

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useState, useMemo } from "react";
 import { C, MONTH_NAMES, CATEGORIES, fmt, fmtPct, tint } from "../../lib/constants";
-import { Card, Label, Badge, Bar, Empty, STitle, Divider, MoneyInput } from "../ui";
+import { Card, Label, Badge, Bar, Empty, STitle, Divider, MoneyInput, Valores, fonteValor } from "../ui";
 import { CatIcon, Wallet, ReceiptText, CreditCard, Landmark, ShoppingBag, CircleCheck, TriangleAlert, Siren, TrendingUp, PiggyBank } from "../../lib/icons.jsx";
 import AssinaturasPanel from "../AssinaturasPanel.jsx";
 
@@ -90,26 +90,26 @@ export default function DashboardTab({ income, setIncome, rendaStr, rendaHerdada
               </span>
             )}
           </div>
-          <div className="vg-bal" style={projecao < 0 ? { color: "#FFB3C1" } : null}><small>R$</small>{fmtNum(projecao)}</div>
+          <Valores><div className="vg-bal valor" style={projecao < 0 ? { color: "#FFB3C1" } : null}><small>R$</small>{fmtNum(projecao)}</div></Valores>
           <div className="vg-desc">{statusInfo ? statusInfo.desc : "Informe sua renda para ver a projeção do mês."}</div>
         </div>
       </section>
 
       {/* KPIs — leitura rápida do mês */}
       {(totalRenda > 0 || totalDespesas > 0) && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+        <Valores className="kpi-grid">
           {[
             { label: "Saldo atual", v: saldoAtual, c: saldoAtual < 0 ? C.red : C.emerald, Icon: PiggyBank, hint: "Renda − gastos até agora" },
             { label: "Gasto do mês", v: totalDespesas, c: C.amber, Icon: ReceiptText, hint: totalRenda > 0 ? `${fmtPct(pctGasto)} da renda` : null },
             { label: "Entrou", v: totalRenda, c: C.indigo, Icon: Wallet, hint: "Renda do mês" },
           ].map((k) => (
-            <div key={k.label} style={{ background: "var(--surface)", border: `1px solid ${C.border}`, borderRadius: "var(--r-md)", padding: "12px 14px", boxShadow: "var(--shadow-sm)" }}>
+            <div key={k.label} style={{ background: "var(--surface)", border: `1px solid ${C.border}`, borderRadius: "var(--r-md)", padding: "12px clamp(10px, 3vw, 14px)", boxShadow: "var(--shadow-sm)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 10.5, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: ".04em" }}><k.Icon size={13} color={k.c} strokeWidth={2.2} /> {k.label}</div>
-              <div style={{ fontSize: "clamp(15px, 4.4vw, 18px)", fontWeight: 800, letterSpacing: "-.03em", marginTop: 5, color: k.c, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fmt(k.v)}</div>
+              <div className="valor" style={{ fontSize: fonteValor("clamp(15px, 4.4vw, 18px)"), fontWeight: 800, letterSpacing: "-.03em", marginTop: 5, color: k.c, fontVariantNumeric: "tabular-nums" }}>{fmt(k.v)}</div>
               {k.hint && <div style={{ fontSize: 10.5, color: C.muted, marginTop: 2 }}>{k.hint}</div>}
             </div>
           ))}
-        </div>
+        </Valores>
       )}
 
       <div className="cols-desk">

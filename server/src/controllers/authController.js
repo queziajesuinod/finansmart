@@ -478,7 +478,25 @@ async function householdRevokeInvite(req, res, next) {
   }
 }
 
+// POST /auth/retrospectiva/vista — { mes: "YYYY-MM" }. Nunca volta para um mês antigo.
+async function marcarRetrospectivaVista(req, res, next) {
+  try {
+    const mes = String((req.body || {}).mes || "");
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || mes > new Date().toISOString().slice(0, 7)) {
+      return res.status(400).json({ error: "Mês inválido.", code: "invalid_month" });
+    }
+    if (!req.user.retroVista || req.user.retroVista < mes) {
+      req.user.retroVista = mes;
+      await req.user.save({ fields: ["retroVista"] });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
+  marcarRetrospectivaVista,
   register,
   login,
   refresh,

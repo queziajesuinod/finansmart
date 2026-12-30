@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { C, fmt, fmtPct, genId, todayStr, tint } from "../../lib/constants";
 import { SISTEMAS, normSistema, calcParcela, calcSaldoDevedor, calcParcelasPagas, calcDataQuitacao, resumoEmprestimo, taxaMensalParaAnual, taxaAnualParaMensal, emprestimoEstado, emprestimoRows, diaVencimentoEmprestimo, parcelaDeData } from "../../lib/finance";
-import { Card, Label, Field, Inp, Btn, Bar, Empty, STitle, Divider, IcoTxt, MoneyInput } from "../ui";
+import { Card, Label, Field, Inp, Btn, Bar, Empty, STitle, Divider, IcoTxt, MoneyInput, Valores, fonteValor } from "../ui";
 import { Pencil, Trash2, Scale, TrendingDown, ReceiptText, BanknoteArrowDown, Check, Save, CircleCheck, Siren, RefreshCw, X } from "../../lib/icons.jsx";
 import { MembroSelect, MembroFilter, pertenceAoMembro, membrosOrdenados, nomeMembro } from "../Membros.jsx";
 
@@ -158,7 +158,7 @@ export default function EmprestimosTab({ emprestimos, setEmprestimos, membros = 
               <div className="vg-kic">Dívidas · saldo devedor</div>
               <span className="vg-chip" style={{ background: "rgba(251,191,36,.18)", color: "#FFD79A", borderColor: "rgba(251,191,36,.45)" }}>{empView.length} contrato{empView.length === 1 ? "" : "s"}</span>
             </div>
-            <div className="vg-bal"><small>R$</small>{fmtNum(totalSD)}</div>
+            <Valores><div className="vg-bal valor"><small>R$</small>{fmtNum(totalSD)}</div></Valores>
             <div className="vg-desc">Parcela mensal total {fmt(totalPMT)}</div>
             <div className="vg-splits">
               <div className="vg-split"><div className="l"><span className="vg-dot" style={{ background: "#FFD79A" }} />Parcela mensal</div><div className="v">{fmt(totalPMT)}</div></div>
@@ -223,17 +223,17 @@ export default function EmprestimosTab({ emprestimos, setEmprestimos, membros = 
           {pv > 0 && n > 0 && (
             <div style={{ background: "rgba(99,102,241,0.07)", border: `1px solid rgba(99,102,241,0.2)`, borderRadius: 11, padding: "13px 16px", marginBottom: 14 }}>
               <STitle>{isSAC ? "Cálculo pela Tabela SAC" : "Cálculo pela Tabela Price"}</STitle>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 10 }}>
+              <Valores style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
                 {(isSAC
                   ? [{ label: "1ª Parcela", value: fmt(resumo.parcelaInicial), color: C.indigo }, { label: "Última Parcela", value: fmt(resumo.parcelaFinal), color: C.indigo }, { label: "Total a Pagar", value: fmt(resumo.totalPago), color: C.amber }, { label: "Juros Totais", value: fmt(resumo.totalJuros), color: C.rose }, { label: "Saldo Devedor Atual", value: fmt(saldo), color: C.cyan }, { label: "Parcelas Pagas", value: `${pago} de ${n}`, color: C.emerald }]
                   : [{ label: "Valor da Parcela", value: fmt(resumo.parcelaInicial), color: C.indigo }, { label: "Total a Pagar", value: fmt(resumo.totalPago), color: C.amber }, { label: "Juros Totais", value: fmt(resumo.totalJuros), color: C.rose }, { label: "Saldo Devedor Atual", value: fmt(saldo), color: C.cyan }, { label: "Parcelas Restantes", value: restantes, color: C.subtle }, { label: "Parcelas Pagas", value: pago, color: C.emerald }]
                 ).map((c) => (
                   <div key={c.label} style={{ background: "var(--fill-2)", borderRadius: 9, padding: "10px 12px" }}>
                     <Label>{c.label}</Label>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: c.color }}>{c.value}</div>
+                    <div className="valor" style={{ fontSize: fonteValor("15px"), fontWeight: 800, color: c.color }}>{c.value}</div>
                   </div>
                 ))}
-              </div>
+              </Valores>
               <div style={{ marginTop: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: C.muted, marginBottom: 5 }}>
                   <span>Progresso: {pago} de {n} parcelas</span>
@@ -312,14 +312,14 @@ export default function EmprestimosTab({ emprestimos, setEmprestimos, membros = 
               </div>
             )}
 
-            <div className="stat-grid" style={{ marginBottom: 12 }}>
+            <Valores className="stat-grid" style={{ marginBottom: 12 }}>
               {[{ l: "Valor Contratado", v: fmt(emp.valorContratado), c: C.text }, { l: "Taxa mensal", v: `${round4(emp.taxa)}% a.m.`, c: C.amber }, { l: "Taxa anual", v: `${round4(taxaAnualEmp)}% a.a.`, c: C.amber }, { l: "Pagas / Total", v: `${pagoEf} / ${nFinal}`, c: C.subtle }].map((x) => (
                 <div key={x.l} style={{ background: "var(--fill-2)", borderRadius: "var(--r-sm)", padding: "9px 11px" }}>
                   <Label>{x.l}</Label>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: x.c }}>{x.v}</div>
+                  <div className="valor" style={{ fontSize: fonteValor("13px"), fontWeight: 700, color: x.c }}>{x.v}</div>
                 </div>
               ))}
-            </div>
+            </Valores>
 
             {aportes.length > 0 && (
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>

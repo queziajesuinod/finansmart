@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { SearchX } from "lucide-react";
 import { C, tint } from "../lib/constants";
 
@@ -45,6 +45,35 @@ export function MoneyInput({ value, onChange, style = {}, ...p }) {
   }
   return <input {...p} type="text" inputMode="decimal" value={display} onChange={handle}
     style={{ width: "100%", padding: "10px 13px", background: C.fill, border: `1px solid ${C.border}`, borderRadius: "var(--r-md)", color: C.text, fontSize: 13, outline: "none", boxSizing: "border-box", ...style }} />;
+}
+
+// Área com valores em destaque (cards, KPIs). Mede cada ".valor" e, se algum não
+// couber, reduz a fonte de todos juntos, para nunca invadir o espaçamento do card.
+// O tamanho base vem de fonteValor(): o ajuste entra pela variável --ajuste.
+export const fonteValor = (tamanho) => `calc(${tamanho} * var(--ajuste, 1))`;
+export function Valores({ children, ...p }) {
+  const ref = useRef(null);
+  const ajustar = useCallback(() => {
+    const area = ref.current;
+    if (!area) return;
+    area.style.setProperty("--ajuste", "1");
+    const razoes = [...area.querySelectorAll(".valor")].filter((v) => v.clientWidth > 0).map((v) => v.clientWidth / v.scrollWidth);
+    const menor = Math.min(1, ...razoes);
+    if (menor < 1) area.style.setProperty("--ajuste", String(Math.floor(menor * 98) / 100)); // folga p/ arredondamento
+  }, []);
+  useLayoutEffect(ajustar); // a cada render: os valores podem ter mudado
+  useEffect(() => {
+    let largura = 0;
+    const obs = new ResizeObserver(([e]) => {
+      if (e.contentRect.width === largura) return; // só a altura mudou (pelo próprio ajuste)
+      largura = e.contentRect.width;
+      ajustar();
+    });
+    obs.observe(ref.current);
+    document.fonts?.ready.then(ajustar);
+    return () => obs.disconnect();
+  }, [ajustar]);
+  return <div ref={ref} {...p}>{children}</div>;
 }
 
 export function Card({ children, style = {} }) {
